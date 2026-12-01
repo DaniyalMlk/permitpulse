@@ -439,8 +439,8 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
   <div class="wrap hero">
     <h1 id="page-title" aria-label="When will your NYC permit be approved?"><span class="w"><span style="--i:0">When</span></span> <span class="w"><span style="--i:1">will</span></span> <span class="w"><span style="--i:2">your</span></span> <span class="w"><span style="--i:3">NYC</span></span> <span class="w"><span style="--i:4">permit</span></span> <span class="w"><span style="--i:5">be</span></span> <span class="w"><span style="--i:6">approved?</span></span></h1>
     <div class="hero-text">
-      <p>Get your likely DOB approval date and a realistic range. Learned from NYC DOB filings from 2021 to 2024.</p>
-      <p class="notice"><i aria-hidden="true"></i><span><strong>Skeleton build.</strong> Forecasts come from our HistGB model. Saved projects live in our database.</span></p>
+      <p>Get your likely DOB approval date and a range around it. The forecast is a linear regression fit on 554,670 cleaned NYC DOB filings.</p>
+      <p class="notice"><i aria-hidden="true"></i><span><strong>Skeleton build.</strong> Every forecast uses that regression. Saved projects live in our database.</span></p>
     </div>
   </div>
 </div>
@@ -460,74 +460,74 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
           <input class="input" id="pp-name" type="text" autocomplete="off" placeholder="e.g. 214 Bergen St rear extension">
         </div>
         <fieldset>
-          <legend>Borough</legend>
-          <div class="pills" id="pp-boroughs"></div>
+          <legend>Review path</legend>
+          <div class="options" id="pp-reviews"></div>
         </fieldset>
         <div class="field">
           <label class="label" for="pp-job">Job type</label>
           <div class="select-wrap">
             <select class="select" id="pp-job">
               <option value="Alteration">Alteration</option>
-              <option value="Alteration CO">Alteration CO</option>
               <option value="New Building">New Building</option>
-              <option value="ALT-CO">ALT-CO: new building, existing elements remain</option>
+              <option value="Alteration CO">Alteration CO</option>
+              <option value="ALT-CO - New Building with Existing Elements to Remain">ALT-CO: new building, existing elements remain</option>
               <option value="Full Demolition">Full Demolition</option>
             </select>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </div>
         </div>
-        <fieldset>
-          <legend>Review path</legend>
-          <div class="options" id="pp-reviews"></div>
-        </fieldset>
-      </div>
-
-      <div class="group">
-        <fieldset>
-          <legend>Work types</legend>
-          <div class="pills" id="pp-works"></div>
-        </fieldset>
-      </div>
-
-      <div class="group">
-        <div class="field-row">
-          <div class="field">
-            <label class="label" for="pp-cost">Estimated job cost</label>
-            <div class="money"><span aria-hidden="true">$</span><input class="input" id="pp-cost" type="text" inputmode="numeric" autocomplete="off"></div>
-          </div>
-          <div class="field">
-            <label class="label" for="pp-filed">Planned filing date</label>
-            <input class="input" id="pp-filed" type="date">
+        <div class="field">
+          <label class="label" for="pp-owner">Owner type</label>
+          <div class="select-wrap">
+            <select class="select" id="pp-owner"></select>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
           </div>
         </div>
+        <div class="field">
+          <label class="label" for="pp-code">Review building code</label>
+          <div class="select-wrap">
+            <select class="select" id="pp-code">
+              <option>2022</option>
+              <option>2014</option>
+              <option>2008</option>
+              <option>1968</option>
+              <option>Prior to 1968</option>
+            </select>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="pp-board">Community board</label>
+          <div class="select-wrap">
+            <select class="select" id="pp-board"></select>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="group">
         <div class="field-row">
           <div class="field">
             <label class="label" for="pp-area">Floor area (sq ft)</label>
             <input class="input" id="pp-area" type="number" inputmode="numeric" min="0">
           </div>
           <div class="field">
-            <label class="label" for="pp-units">Dwelling units</label>
-            <input class="input" id="pp-units" type="number" inputmode="numeric" min="0">
+            <label class="label" for="pp-inspections">Special inspections</label>
+            <input class="input" id="pp-inspections" type="number" inputmode="numeric" min="0" max="23">
           </div>
         </div>
-        <div class="field-row">
-          <div class="field">
-            <label class="label" for="pp-bldg">Building type</label>
-            <div class="select-wrap">
-              <select class="select" id="pp-bldg">
-                <option value="1 Family">1 Family</option>
-                <option value="2 Family">2 Family</option>
-                <option value="3 Family">3 Family</option>
-                <option value="Other">Other (multifamily, commercial)</option>
-              </select>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </div>
-          </div>
-          <div class="field">
-            <label class="label" for="pp-stories">Stories</label>
-            <input class="input" id="pp-stories" type="number" inputmode="numeric" min="1" max="200">
-          </div>
+        <div class="field">
+          <label class="label" for="pp-filed">Planned filing date</label>
+          <input class="input" id="pp-filed" type="date">
         </div>
+        <fieldset>
+          <legend>In compliance with NYCECC</legend>
+          <div class="pills" id="pp-nycecc"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Work on this filing</legend>
+          <div class="pills" id="pp-flags"></div>
+        </fieldset>
       </div>
 
       <div class="form-actions">
@@ -562,12 +562,12 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
       <li class="panel step">
         <span class="step-no" aria-hidden="true">2</span>
         <h3>A model of the wait</h3>
-        <p>HistGB quantile models forecast the wait in business days, plus a likely range around it.</p>
+        <p>An ordinary linear regression forecasts calendar days from filing to the first permit. Each category is a dummy, with one reference level left out.</p>
       </li>
       <li class="panel step">
         <span class="step-no" aria-hidden="true">3</span>
-        <h3>Tested on the future</h3>
-        <p>Trained on older filings and tested on newer ones, just like a real forecast.</p>
+        <h3>Fit on the cleaned filings</h3>
+        <p>Fit on all 554,670 cleaned filings at once. The range is the residual spread of that fit, not a later holdout.</p>
       </li>
     </ol>
 
@@ -592,13 +592,12 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
       <div class="panel">
         <div>
           <h3 class="panel-title">Model results</h3>
-          <p class="small muted">HistGB checked on 142,439 filings from 2025 it never trained on.</p>
+          <p class="small muted">In-sample fit on 554,670 filings. Reference levels: Professional Certification, Alteration, Corporation, building code 2022, community board 105.</p>
         </div>
         <div>
-          <div class="metric"><div>HistGB quantile model<small>Live now, fit</small></div><span>R² 0.222</span></div>
-          <div class="metric"><div>Typical error<small>Most likely date vs. real approval</small></div><span>13.1 <small>business days</small></span></div>
-          <div class="metric"><div>Approvals inside the range<small>Between the early and late end</small></div><span>88.4%</span></div>
-          <div class="metric"><div>Linear regression<small>Our first model, fit</small></div><span>R² 0.044</span></div>
+          <div class="metric"><div>Linear regression<small>Live now, fit</small></div><span>R² 0.238</span></div>
+          <div class="metric"><div>Residual standard error<small>Spread around the prediction</small></div><span>177.8 <small>days</small></span></div>
+          <div class="metric"><div>Training filings<small>Rows in the coefficient fit</small></div><span>554,670</span></div>
         </div>
       </div>
     </div>
@@ -609,16 +608,16 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
         <table class="map-table stack">
           <thead><tr><th scope="col">Form question</th><th scope="col">DOB NOW column</th><th scope="col">Values</th></tr></thead>
           <tbody>
-            <tr><td>Borough</td><td data-label="Column"><code>borough</code></td><td data-label="Values">The five boroughs</td></tr>
-            <tr><td>Job type</td><td data-label="Column"><code>job_type</code></td><td data-label="Values">Alteration, New Building, Full Demolition and more</td></tr>
-            <tr><td>Work types</td><td data-label="Column"><code>*_work_type</code></td><td data-label="Values">One yes/no column per work type</td></tr>
-            <tr><td>Review path</td><td data-label="Column"><code>filing_review_type</code></td><td data-label="Values">Professional Certification or Standard Plan Examination</td></tr>
-            <tr><td>Job cost</td><td data-label="Column"><code>initial_cost</code></td><td data-label="Values">Dollar amount on the filing</td></tr>
-            <tr><td>Floor area</td><td data-label="Column"><code>total_construction_floor_area</code></td><td data-label="Values">Square feet of work</td></tr>
-            <tr><td>Dwelling units</td><td data-label="Column"><code>proposed_dwelling_units</code></td><td data-label="Values">Units after the work</td></tr>
-            <tr><td>Building type</td><td data-label="Column"><code>building_type</code></td><td data-label="Values">1, 2 or 3 Family, Other</td></tr>
-            <tr><td>Stories</td><td data-label="Column"><code>proposed_no_of_stories</code></td><td data-label="Values">Stories after the work</td></tr>
-            <tr><td>Filing date</td><td data-label="Column"><code>filing_date</code></td><td data-label="Values">Starts the clock</td></tr>
+            <tr><td>Review path</td><td data-label="Column"><code>Filing Review Type</code></td><td data-label="Values">Professional Certification or Standard Plan Examination</td></tr>
+            <tr><td>Job type</td><td data-label="Column"><code>Job Type</code></td><td data-label="Values">Alteration, New Building, Alteration CO, ALT-CO, Full Demolition</td></tr>
+            <tr><td>Owner type</td><td data-label="Column"><code>Owner Type</code></td><td data-label="Values">Corporation, Individual, Partnership, and seven other owner categories</td></tr>
+            <tr><td>Review building code</td><td data-label="Column"><code>Review Building Code</code></td><td data-label="Values">2022, 2014, 2008, 1968, Prior to 1968</td></tr>
+            <tr><td>Community board</td><td data-label="Column"><code>Community Board</code></td><td data-label="Values">73 board codes, used as categories</td></tr>
+            <tr><td>Floor area</td><td data-label="Column"><code>log Floor Area</code></td><td data-label="Values">Square feet. The model uses log(1 + area)</td></tr>
+            <tr><td>Special inspections</td><td data-label="Column"><code>Special Inspection Count</code></td><td data-label="Values">0 through 23. Zero means none were listed</td></tr>
+            <tr><td>NYCECC</td><td data-label="Column"><code>In Compliance with NYCECC</code></td><td data-label="Values">Yes or No</td></tr>
+            <tr><td>Curb cut, sprinkler, shed</td><td data-label="Column"><code>Curb Cut</code>, <code>Sprinkler</code>, <code>Shed</code></td><td data-label="Values">Yes or No</td></tr>
+            <tr><td>Filing date</td><td data-label="Column"><code>Filing Date</code></td><td data-label="Values">Starts the clock. It is not a predictor</td></tr>
           </tbody>
         </table>
       </div>
@@ -655,16 +654,28 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
     return key;
   })();
 
-  var WORK = [
-    ['GeneralConstruction', 'General construction'], ['Plumbing', 'Plumbing'], ['MechanicSystems', 'Mechanical systems'],
-    ['Structural', 'Structural'], ['Foundation', 'Foundation'], ['EarthWork', 'Earth work'], ['Sprinkler', 'Sprinkler'],
-    ['StandPipe', 'Standpipe'], ['Shed', 'Sidewalk shed'], ['Scaffold', 'Scaffold'], ['Fence', 'Fence'], ['Sign', 'Sign'],
-    ['CurbCut', 'Curb cut'], ['Antenna', 'Antenna'], ['Solar', 'Solar'], ['GreenRoof', 'Green roof'],
-    ['ProtMechanicMethods', 'Protection (mechanical methods)']
+  var OWNERS = [
+    'Corporation', 'Individual', 'Partnership', 'Non-Profit Organization Owned and Operated',
+    'Condo Unit Owner or Co-Op Tenant-shareholder', 'NYCHA/HHC Owned and Operated',
+    'School Construction Authority', 'NYC Agency', 'Other Government Owned and Operated', 'HPD'
   ];
-  var BOROUGHS = ['Manhattan', 'Brooklyn', 'Queens', 'Bronx', 'Staten Island'];
-  var JOB_LABEL = { 'Alteration': 'Alteration', 'Alteration CO': 'Alteration CO', 'New Building': 'New Building', 'ALT-CO': 'ALT-CO (existing elements remain)', 'Full Demolition': 'Full Demolition' };
-  var MODEL_LABEL = { 'linear_regression': 'Linear regression', 'histgb_quantile': 'HistGB quantile model' };
+  var BOARDS = {
+    'Manhattan': [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 118, 164],
+    'Bronx': [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 226, 227, 228],
+    'Brooklyn': [301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 355, 356],
+    'Queens': [401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 481, 482, 483, 484],
+    'Staten Island': [501, 502, 503, 505, 595],
+    'Other': [7502]
+  };
+  var FLAGS = [['curb', 'Curb cut'], ['sprinkler', 'Sprinkler'], ['shed', 'Sidewalk shed']];
+  var JOB_LABEL = {
+    'Alteration': 'Alteration',
+    'Alteration CO': 'Alteration CO',
+    'New Building': 'New Building',
+    'ALT-CO - New Building with Existing Elements to Remain': 'ALT-CO (existing elements remain)',
+    'Full Demolition': 'Full Demolition'
+  };
+  var MODEL_LABEL = { 'linear_regression': 'Linear regression' };
   var REVIEWS = [
     { v: 'Professional Certification', desc: 'Your architect or engineer certifies the plans.' },
     { v: 'Standard Plan Examination', desc: 'A DOB examiner reviews the plans first.' }
@@ -677,9 +688,9 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
 
   function defaults() {
     return {
-      name: 'Kitchen and bath renovation, 2-family house', borough: 'Brooklyn', jobType: 'Alteration',
-      works: ['GeneralConstruction', 'Plumbing', 'MechanicSystems'], review: 'Standard Plan Examination',
-      cost: '650000', area: '1400', units: '2', bldg: '2 Family', stories: '2', filed: '2026-11-16'
+      name: 'Kitchen and bath renovation', review: 'Standard Plan Examination', jobType: 'Alteration',
+      owner: 'Individual', code: '2014', board: '306', area: '1400', inspections: '0',
+      nycecc: false, curb: false, sprinkler: false, shed: false, filed: '2026-12-01'
     };
   }
 
@@ -691,7 +702,6 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function num(v) { var n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(n) ? n : 0; }
-  function money(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
   function fmtDate(iso, short) {
     var d = new Date(String(iso) + 'T12:00:00');
     if (isNaN(d.getTime())) return '—';
@@ -738,8 +748,11 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
   }
 
   /* ---------- Talking to the backend ---------- */
-  var FIELD_NAMES = { name: 'Project name', borough: 'Borough', estimated_cost: 'Estimated job cost', floor_area: 'Floor area',
-    dwelling_units: 'Dwelling units', stories: 'Stories', planned_filing_date: 'Planned filing date', work_types: 'Work types' };
+  var FIELD_NAMES = {
+    name: 'Project name', review_type: 'Review path', job_type: 'Job type', owner_type: 'Owner type',
+    building_code: 'Review building code', community_board: 'Community board', floor_area: 'Floor area',
+    special_inspections: 'Special inspections', planned_filing_date: 'Planned filing date'
+  };
 
   function api(path, method, body) {
     var opts = { method: method || 'GET', headers: { 'X-Owner-Key': OWNER_KEY }, credentials: 'omit' };
@@ -770,25 +783,38 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
   function requestBody(inp) {
     return {
       name: inp.name || '',
-      borough: inp.borough,
-      job_type: inp.jobType,
       review_type: inp.review,
-      work_types: inp.works.slice(),
-      estimated_cost: num(inp.cost),
+      job_type: inp.jobType,
+      owner_type: inp.owner,
+      building_code: inp.code,
+      community_board: Math.round(num(inp.board)),
       floor_area: num(inp.area),
-      dwelling_units: Math.round(num(inp.units)),
-      building_type: inp.bldg || null,
-      stories: inp.stories === '' || inp.stories == null ? null : Math.max(1, Math.round(num(inp.stories))),
+      special_inspections: Math.max(0, Math.min(23, Math.round(num(inp.inspections)))),
+      nycecc: !!inp.nycecc,
+      curb_cut: !!inp.curb,
+      sprinkler: !!inp.sprinkler,
+      shed: !!inp.shed,
       planned_filing_date: inp.filed || null
     };
   }
 
   function fromSaved(p) {
+    var knownJob = JOB_LABEL[p.job_type] ? p.job_type : 'Alteration';
+    var knownOwner = OWNERS.indexOf(p.owner_type) >= 0 ? p.owner_type : 'Corporation';
     return {
-      name: p.name || '', borough: p.borough, jobType: p.job_type || 'Alteration', works: (p.work_types || []).slice(),
-      review: p.review_type || 'Standard Plan Examination', cost: String(Number(p.estimated_cost || 0)),
-      area: String(Number(p.floor_area || 0)), units: String(p.dwelling_units || 0), bldg: p.building_type || 'Other',
-      stories: p.stories == null ? '' : String(p.stories), filed: p.planned_filing_date
+      name: p.name || '',
+      review: p.review_type || 'Professional Certification',
+      jobType: knownJob,
+      owner: knownOwner,
+      code: p.building_code || '2022',
+      board: p.community_board == null ? '105' : String(p.community_board),
+      area: String(Number(p.floor_area || 0)),
+      inspections: String(p.special_inspections || 0),
+      nycecc: !!p.nycecc,
+      curb: !!p.curb_cut,
+      sprinkler: !!p.sprinkler,
+      shed: !!p.shed,
+      filed: p.planned_filing_date
     };
   }
 
@@ -824,32 +850,40 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
 
   /* ---------- Form ---------- */
   function buildForm() {
-    $('pp-boroughs').innerHTML = BOROUGHS.map(function (b) {
-      return '<button type="button" class="pill" data-borough="' + esc(b) + '" aria-pressed="false">' + esc(b) + '</button>';
+    $('pp-owner').innerHTML = OWNERS.map(function (o) {
+      return '<option value="' + esc(o) + '">' + esc(o) + '</option>';
     }).join('');
-    $('pp-works').innerHTML = WORK.map(function (w) {
-      return '<button type="button" class="pill" data-work="' + w[0] + '" aria-pressed="false">' + ICON_CHECK + '<span>' + esc(w[1]) + '</span></button>';
+    $('pp-board').innerHTML = Object.keys(BOARDS).map(function (group) {
+      return '<optgroup label="' + esc(group) + '">' + BOARDS[group].map(function (code) {
+        return '<option value="' + code + '">' + code + '</option>';
+      }).join('') + '</optgroup>';
     }).join('');
     $('pp-reviews').innerHTML = REVIEWS.map(function (r) {
       return '<button type="button" class="option" data-review="' + esc(r.v) + '" aria-pressed="false"><span class="radio" aria-hidden="true"></span><span class="option-text"><strong>' + esc(r.v) + '</strong><span>' + esc(r.desc) + '</span></span></button>';
     }).join('');
+    $('pp-nycecc').innerHTML =
+      '<button type="button" class="pill" data-nycecc="yes" aria-pressed="false">' + ICON_CHECK + '<span>Yes</span></button>' +
+      '<button type="button" class="pill" data-nycecc="no" aria-pressed="false"><span>No</span></button>';
+    $('pp-flags').innerHTML = FLAGS.map(function (f) {
+      return '<button type="button" class="pill" data-flag="' + f[0] + '" aria-pressed="false">' + ICON_CHECK + '<span>' + esc(f[1]) + '</span></button>';
+    }).join('');
 
-    $('pp-boroughs').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-borough]'); if (b) change({ borough: b.getAttribute('data-borough') });
-    });
-    $('pp-works').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-work]'); if (!b) return;
-      var k = b.getAttribute('data-work'), works = state.inputs.works.slice(), i = works.indexOf(k);
-      if (i >= 0) works.splice(i, 1); else works.push(k);
-      change({ works: works });
-    });
     $('pp-reviews').addEventListener('click', function (e) {
       var b = e.target.closest('[data-review]'); if (b) change({ review: b.getAttribute('data-review') });
     });
-    [['pp-name', 'name'], ['pp-cost', 'cost'], ['pp-stories', 'stories'], ['pp-area', 'area'], ['pp-units', 'units']].forEach(function (f) {
+    $('pp-nycecc').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-nycecc]'); if (b) change({ nycecc: b.getAttribute('data-nycecc') === 'yes' });
+    });
+    $('pp-flags').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-flag]'); if (!b) return;
+      var key = b.getAttribute('data-flag'), patch = {};
+      patch[key] = !state.inputs[key];
+      change(patch);
+    });
+    [['pp-name', 'name'], ['pp-area', 'area'], ['pp-inspections', 'inspections']].forEach(function (f) {
       $(f[0]).addEventListener('input', function (e) { var o = {}; o[f[1]] = e.target.value; change(o); });
     });
-    [['pp-job', 'jobType'], ['pp-bldg', 'bldg'], ['pp-filed', 'filed']].forEach(function (f) {
+    [['pp-job', 'jobType'], ['pp-owner', 'owner'], ['pp-code', 'code'], ['pp-board', 'board'], ['pp-filed', 'filed']].forEach(function (f) {
       $(f[0]).addEventListener('change', function (e) { var o = {}; o[f[1]] = e.target.value; change(o); });
     });
 
@@ -878,16 +912,16 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
     var inp = state.inputs;
     function setVal(id, v) { var el = $(id); if (el.value !== String(v)) el.value = v; }
     setVal('pp-name', inp.name || '');
-    setVal('pp-cost', inp.cost || '');
     setVal('pp-area', inp.area || '');
-    setVal('pp-units', inp.units || '');
-    setVal('pp-stories', inp.stories || '');
+    setVal('pp-inspections', inp.inspections || '0');
     setVal('pp-job', inp.jobType);
-    setVal('pp-bldg', inp.bldg);
+    setVal('pp-owner', inp.owner);
+    setVal('pp-code', inp.code);
+    setVal('pp-board', inp.board);
     setVal('pp-filed', inp.filed || '');
-    document.querySelectorAll('[data-borough]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-borough') === inp.borough)); });
-    document.querySelectorAll('[data-work]').forEach(function (b) { b.setAttribute('aria-pressed', String(inp.works.indexOf(b.getAttribute('data-work')) >= 0)); });
     document.querySelectorAll('[data-review]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-review') === inp.review)); });
+    document.querySelectorAll('[data-nycecc]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-nycecc') === 'yes') === !!inp.nycecc)); });
+    document.querySelectorAll('[data-flag]').forEach(function (b) { b.setAttribute('aria-pressed', String(!!inp[b.getAttribute('data-flag')])); });
     $('run-label').textContent = state.loading ? 'Forecasting…' : (state.result ? 'Update forecast' : 'Forecast approval date');
     $('run-btn').disabled = state.loading;
     $('example-note').hidden = !state.isExample;
@@ -931,7 +965,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
 
     var f = state.result, inp = state.inputs, unit = unitWord(f.unit);
     var name = (inp.name || '').trim() || 'Untitled project';
-    var chips = [inp.borough, JOB_LABEL[inp.jobType] || inp.jobType, inp.review, money(num(inp.cost))];
+    var chips = [JOB_LABEL[inp.jobType] || inp.jobType, inp.review, 'CB ' + inp.board, Math.round(num(inp.area)).toLocaleString('en-US') + ' sq ft'];
 
     // Timeline from the filing date (0) to the late end of the range (100%)
     var max = Math.max(Number(f.high_days), Number(f.p50_days), 1);
@@ -1054,7 +1088,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
       var range = p.low_days == null ? '—' : wholeDays(p.low_days) + ' to ' + wholeDays(p.high_days) + ' ' + unit;
       return '<tr' + (id === state.freshId ? ' class="fresh"' : '') + '>' +
         '<td class="name">' + esc(p.name || 'Untitled project') + (p.mine ? '' : '<span class="example-tag">Example</span>') + '</td>' +
-        '<td data-label="Borough">' + esc(p.borough) + '</td>' +
+        '<td data-label="Community board">' + esc(p.community_board != null ? 'CB ' + p.community_board : (p.borough || '—')) + '</td>' +
         '<td data-label="Job type">' + esc(JOB_LABEL[p.job_type] || p.job_type || '—') + '</td>' +
         '<td data-label="Filing date">' + fmtDate(p.planned_filing_date) + '</td>' +
         '<td data-label="Likely approval" class="likely">' + (p.p50_date ? fmtDate(p.p50_date) : '—') + '</td>' +
@@ -1067,7 +1101,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
     state.freshId = null;
     list.innerHTML =
       '<div class="panel saved-card"><div class="table-wrap"><table class="saved-table stack">' +
-        '<thead><tr><th scope="col">Project</th><th scope="col">Borough</th><th scope="col">Job type</th><th scope="col">Filing date</th><th scope="col">Likely approval</th><th scope="col">Range</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>' +
+        '<thead><tr><th scope="col">Project</th><th scope="col">Community board</th><th scope="col">Job type</th><th scope="col">Filing date</th><th scope="col">Likely approval</th><th scope="col">Range</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>' +
         '<tbody>' + rows + '</tbody></table></div></div>';
   }
 

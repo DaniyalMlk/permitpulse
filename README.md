@@ -1,6 +1,6 @@
 # PermitPulse
 
-PermitPulse forecasts how long an NYC construction permit will take to reach DOB approval, based on project factors such as borough, job type, work type, cost and building characteristics. Each forecast comes with an honest error range.
+PermitPulse forecasts how long an NYC construction permit will take to reach its first permit. The live model is an ordinary linear regression on review path, job type, owner type, building code, community board, log floor area, special-inspection count, NYCECC compliance, curb cut, sprinkler, and shed. Each forecast comes with an error range.
 
 TECH-UB 24 Projects in Programming & Data Science · Fall 2026 team project
 
@@ -13,23 +13,18 @@ https://daniyalmlk.github.io/permitpulse/ forwards to the live app.
 
 ```
 browser (index.html)  ->  FastAPI backend (backend/main.py, on Render)  ->  Supabase Postgres
-  form inputs              POST /api/predict  runs the model              model_coefficients
+  form inputs              POST /api/predict  scores ml/ols_model.json    saved projects only
                            POST /api/projects saves project + forecast   projects, forecasts
                            GET  /api/projects lists saved projects
 ```
 
-Forecasts come from our HistGB quantile models (`models/permitpulse_histgb.joblib`, code in `ml/`):
-the most likely number of business days to approval (P50) and a range from P10 to P90. They were trained
-on 2021–2024 filings and checked on 142,439 filings from 2025 that they never saw:
+Forecasts add up the coefficients in `ml/ols_model.json`, written by `ml/ols_days_to_permit.py` from `data/dob_now_cleaned.csv`. The outcome is calendar days from filing to the first permit. Category predictors are dummies. The dropped reference levels are Professional Certification, Alteration, Corporation, building code 2022, and community board 105. Floor area enters as log(1 + square feet). The range is ±1.2816 residual standard errors around the prediction (about an 80% interval).
 
-| | Fit (R²) | Typical error | Approvals inside the range |
-|---|---|---|---|
-| HistGB quantile model (live) | 0.222 | 13.1 business days | 88.4% |
-| Linear regression (our first model) | 0.044 | | |
+| | Fit (R²) | Adjusted R² | Residual standard error | Filings |
+|---|---|---|---|---|
+| Linear regression (live) | 0.238 | 0.238 | 177.8 calendar days | 554,670 |
 
-The numbers come from `models/metrics.json`, written by `ml/train.py`. If the model file is missing or
-fails to load, the backend falls back to the linear regression, whose coefficients live in the database
-(`model_coefficients`).
+This R² is the fit on every row, not a holdout. A forecast does not need the database. Saving a project does. Run `db/004_ols_inputs.sql` before saving, so the new input columns exist.
 
 ## Data
 
@@ -41,8 +36,9 @@ fails to load, the backend falls back to the linear regression, whose coefficien
 - `fonts/` – the two fonts, served by our backend (SIL Open Font License)
 - `backend/main.py` – FastAPI backend: forecasts, saved projects, health check
 - `backend/requirements.txt` – backend packages
-- `ml/` – quantile model: feature code, training script and predictor
-- `models/` – the trained HistGB model and its test scores (`metrics.json`)
+- `ml/ols_days_to_permit.py` – fits the live regression and writes `ml/ols_model.json`
+- `ml/ols_model.json` – coefficients the website scores
+- `data/dob_now_cleaned.csv` – the cleaned filings (kept out of git)
 - `db/schema.sql` – database tables (Supabase / Postgres)
 - `db/seed.sql` – sample data: our regression model, 2,000 training filings, example users, projects and forecasts
 - `db/002_backend.sql` – small update for the backend (forecast units)
@@ -65,16 +61,16 @@ Saving and deleting need the `X-Owner-Key` header: a random 64-character key the
 
 ## Database
 
-Supabase (free plan, Postgres). In the Supabase SQL Editor run `db/schema.sql`, `db/seed.sql`, `db/002_backend.sql`, then `db/003_security.sql`.
+Supabase (free plan, Postgres). In the Supabase SQL Editor run `db/schema.sql`, `db/seed.sql`, `db/002_backend.sql`, `db/003_security.sql`, then `db/004_ols_inputs.sql`.
 Never commit database passwords or API keys.
 
 To check the database is current, run `db/check.sql`. It should return:
 
-| coefficients | coefficient_sum | n_obs | r_squared | training_rows | actual_days_sum | predicted_days_sum | has_unit_column |
-|---|---|---|---|---|---|---|---|
-| 26 | 146.2937 | 263165 | 0.0441 | 2000 | 33937 | 38263.61 | 1 |
+| has_community_board | n_obs | r_squared | saved_projects |
+|---|---|---|---|
+| 1 | 554670, after the first save | 0.2380, after the first save | 3 on a fresh database |
 
-`saved_projects` is 3 for a fresh database and grows as people save projects.
+`n_obs` and `r_squared` stay empty until someone saves a project. That save records the model run the forecast already used.
 
 ## Security
 
@@ -104,8 +100,7 @@ Open http://localhost:8000
 2. Set `DATABASE_URL` to the Supabase **Session pooler** connection string (Render has no IPv6, so the direct connection does not work).
 3. Deploy. The health check is `/api/health`.
 
-To update the model, run `ml/train.py`, then replace `models/permitpulse_histgb.joblib` and `models/metrics.json`.
-Keep `scikit-learn` in `backend/requirements.txt` at the version the model was trained with (now 1.9.1).
+To change the regression, edit `ml/ols_days_to_permit.py`, rerun it, and deploy the new `ml/ols_model.json`. `term_value()` in `backend/main.py` has to compute each term the same way that script fit it.
 
 ## Team
 
