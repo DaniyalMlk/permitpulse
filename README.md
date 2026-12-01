@@ -35,7 +35,7 @@ This R² is the fit on every row, not a holdout. A forecast does not need the da
 - `index.html` – the website (served by the backend at `/`; on GitHub Pages it forwards to the live app)
 - `fonts/` – the two fonts, served by our backend (SIL Open Font License)
 - `backend/main.py` – FastAPI backend: forecasts, saved projects, health check
-- `backend/requirements.txt` – backend packages
+- `requirements.txt` – packages the website needs to run
 - `ml/ols_days_to_permit.py` – fits the live regression and writes `ml/ols_model.json`
 - `ml/ols_model.json` – coefficients the website scores
 - `data/dob_now_cleaned.csv` – the cleaned filings (kept out of git)
@@ -87,7 +87,7 @@ To check the database is current, run `db/check.sql`. It should return:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r backend/requirements.txt
+pip install -r requirements.txt
 export DATABASE_URL="postgresql://..."   # Supabase > Connect > Session pooler
 uvicorn backend.main:app --reload
 ```
