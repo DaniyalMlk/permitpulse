@@ -439,7 +439,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
   <div class="wrap hero">
     <h1 id="page-title" aria-label="When will your NYC permit be approved?"><span class="w"><span style="--i:0">When</span></span> <span class="w"><span style="--i:1">will</span></span> <span class="w"><span style="--i:2">your</span></span> <span class="w"><span style="--i:3">NYC</span></span> <span class="w"><span style="--i:4">permit</span></span> <span class="w"><span style="--i:5">be</span></span> <span class="w"><span style="--i:6">approved?</span></span></h1>
     <div class="hero-text">
-      <p>Get your likely DOB approval date and a range around it. The forecast is a linear regression fit on 554,670 cleaned NYC DOB filings.</p>
+      <p>Get your likely DOB approval date and a range around it. The forecast is a linear regression fit on 373,348 cleaned NYC DOB filings and checked on 160,006 held out.</p>
       <p class="notice"><i aria-hidden="true"></i><span><strong>Skeleton build.</strong> Every forecast uses that regression. Saved projects live in our database.</span></p>
     </div>
   </div>
@@ -567,7 +567,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
       <li class="panel step">
         <span class="step-no" aria-hidden="true">3</span>
         <h3>Fit on the cleaned filings</h3>
-        <p>Fit on all 554,670 cleaned filings at once. The range is the residual spread of that fit, not a later holdout.</p>
+        <p>Fit on 70% of the cleaned filings. The other 30% was held out with seed 42. Test R² is 0.234 and test RMSE is 179.1 days.</p>
       </li>
     </ol>
 
@@ -592,12 +592,12 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
       <div class="panel">
         <div>
           <h3 class="panel-title">Model results</h3>
-          <p class="small muted">In-sample fit on 554,670 filings. Reference levels: Professional Certification, Alteration, Corporation, building code 2022, community board 105.</p>
+          <p class="small muted">Training fit on 373,348 filings from 2019–2026. Held-out test is 160,006 filings. Reference levels: Professional Certification, Alteration, Corporation, building code 2022, community board 105.</p>
         </div>
         <div>
-          <div class="metric"><div>Linear regression<small>Live now, fit</small></div><span>R² 0.238</span></div>
-          <div class="metric"><div>Residual standard error<small>Spread around the prediction</small></div><span>177.8 <small>days</small></span></div>
-          <div class="metric"><div>Training filings<small>Rows in the coefficient fit</small></div><span>554,670</span></div>
+          <div class="metric"><div>Training fit<small>Rows the coefficients were estimated on</small></div><span>R² 0.234</span></div>
+          <div class="metric"><div>Held-out test<small>30% of filings, seed 42</small></div><span>R² 0.234</span></div>
+          <div class="metric"><div>Test RMSE<small>Typical size of a squared error</small></div><span>179.1 <small>days</small></span></div>
         </div>
       </div>
     </div>
@@ -664,8 +664,7 @@ details .table-wrap { padding: 0 clamp(20px, 3.5vw, 28px) 20px; }
     'Bronx': [201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 226, 227, 228],
     'Brooklyn': [301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 355, 356],
     'Queens': [401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 481, 482, 483, 484],
-    'Staten Island': [501, 502, 503, 505, 595],
-    'Other': [7502]
+    'Staten Island': [501, 502, 503, 505]
   };
   var FLAGS = [['curb', 'Curb cut'], ['sprinkler', 'Sprinkler'], ['shed', 'Sidewalk shed']];
   var JOB_LABEL = {

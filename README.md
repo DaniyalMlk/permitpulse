@@ -22,9 +22,9 @@ Forecasts add up the coefficients in `ml/ols_model.json`, written by `ml/ols_day
 
 | | Fit (R²) | Adjusted R² | Residual standard error | Filings |
 |---|---|---|---|---|
-| Linear regression (live) | 0.238 | 0.238 | 177.8 calendar days | 554,670 |
+| Linear regression (live) | 0.234 train, 0.234 test | 0.234 train | 179.1 test RMSE | 373,348 train / 160,006 test |
 
-This R² is the fit on every row, not a holdout. A forecast does not need the database. Saving a project does. Run `db/004_ols_inputs.sql` before saving, so the new input columns exist.
+The coefficients come from the training 70% only (seed 42). Train R² is 0.234 and the held-out test R² is 0.234, with a test RMSE of 179.1 days. A forecast does not need the database. Saving a project does. Run `db/004_ols_inputs.sql` before saving, so the new input columns exist.
 
 ## Data
 
@@ -68,7 +68,7 @@ To check the database is current, run `db/check.sql`. It should return:
 
 | has_community_board | n_obs | r_squared | saved_projects |
 |---|---|---|---|
-| 1 | 554670, after the first save | 0.2380, after the first save | 3 on a fresh database |
+| 1 | 373348, after the first save | 0.2343, after the first save | 3 on a fresh database |
 
 `n_obs` and `r_squared` stay empty until someone saves a project. That save records the model run the forecast already used.
 

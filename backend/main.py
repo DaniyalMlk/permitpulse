@@ -250,23 +250,7 @@ def database():
 
 # ---------- Dates ----------
 
-def add_business_days(start, n):
-    try:
-        import holidays
-        closed = holidays.US(subdiv="NY", years=range(start.year, start.year + 4), observed=True)
-    except ImportError:
-        closed = {}
-    day, left = start, int(round(n))
-    while left > 0:
-        day += timedelta(days=1)
-        if day.weekday() < 5 and day not in closed:
-            left -= 1
-    return day
-
-
-def to_date(start, days, unit):
-    if unit == "business_days":
-        return add_business_days(start, days)
+def to_date(start, days):
     return start + timedelta(days=int(round(days)))
 
 
@@ -356,7 +340,7 @@ def forecast(p):
 
 def with_dates(result, start):
     for key in ("p50", "low", "high"):
-        result[key + "_date"] = to_date(start, result[key + "_days"], result["unit"]).isoformat()
+        result[key + "_date"] = to_date(start, result[key + "_days"]).isoformat()
     return result
 
 
@@ -409,7 +393,7 @@ def list_projects(x_owner_key: str | None = Header(None)):
     for row in rows:
         row["p50_date"] = None
         if row["predicted_days"] is not None:
-            row["p50_date"] = to_date(row["planned_filing_date"], float(row["predicted_days"]), row["unit"]).isoformat()
+            row["p50_date"] = to_date(row["planned_filing_date"], float(row["predicted_days"])).isoformat()
     return rows
 
 
