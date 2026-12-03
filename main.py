@@ -1,9 +1,10 @@
-"""PermitPulse app: a Flask backend and one HTML page.
+"""PermitPulse app: a Flask API and a React page.
 
 The page shows a sample from the database, and forecasts a permit's approval date with
 the fitted v1 regression in model.json (fitted in the permitpulse-model repo).
 
-Run locally: python main.py   (then open http://127.0.0.1:5000)
+Run locally: python main.py, and in another terminal: cd frontend && npm install && npm run dev
+Then open the Vite address (http://127.0.0.1:5173). Vite proxies /api to this app.
 DATABASE_URL points at the Postgres database; without it the forecast still works.
 """
 import json
@@ -13,9 +14,10 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import psycopg
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request, send_file, send_from_directory
 
 HERE = Path(__file__).parent
+DIST = HERE / "frontend" / "dist"
 DATABASE_URL = os.environ.get("DATABASE_URL")
 MODEL = json.loads((HERE / "model.json").read_text(encoding="utf-8"))
 
@@ -49,7 +51,22 @@ def decide(approval_date, start_date):
 
 @app.get("/")
 def page():
-    return send_file(HERE / "index.html")
+    built = DIST / "index.html"
+    if built.is_file():
+        return send_file(built)
+    return ("Build the page first: cd frontend && npm install && npm run build", 503)
+
+
+@app.get("/assets/<path:name>")
+def frontend_assets(name):
+    return send_from_directory(DIST / "assets", name)
+
+
+@app.get("/static/<path:name>")
+def font_file(name):
+    built = DIST / "static" / name
+    folder = DIST / "static" if built.is_file() else HERE / "static"
+    return send_from_directory(folder, name)
 
 
 @app.get("/api/sample")
