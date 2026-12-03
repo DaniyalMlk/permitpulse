@@ -197,7 +197,8 @@
   .select li.active { background: var(--tint); }
   .select li[aria-selected=true] { font-weight: 700; }
 
-  .submit { width: 100%; margin-top: 30px; }
+  .submit { width: 100%; margin-top: 30px; background: var(--fence); color: var(--caution); }
+  @media (hover: hover) { .submit:hover { background: #2a4e38; } }
   .error { min-height: 1px; margin-top: 10px; color: #a3231a; font-weight: 600; }
 
   .result { position: sticky; top: 84px; scroll-margin-top: 84px; }
