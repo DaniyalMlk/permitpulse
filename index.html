@@ -14,6 +14,14 @@
   td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #d9dee4; }
   .num { text-align: right; }
   .muted { color: #5b6470; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  label { display: block; font-size: 14px; font-weight: 600; }
+  select, input[type=number], input[type=date] { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; font: inherit; border: 1px solid #d9dee4; border-radius: 6px; background: #fff; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  button { margin-top: 18px; padding: 10px 18px; font: inherit; font-weight: 600; color: #fff; background: #1f5fbf; border: 0; border-radius: 6px; cursor: pointer; }
+  .decision { font-size: 22px; font-weight: 700; margin: 8px 0 0; }
+  .error { color: #b3261e; font-weight: 600; }
+  @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -29,9 +37,37 @@
     </table>
     <p class="muted" id="sample_note"></p>
   </section>
+
+  <section>
+    <h2>Should you book your crew?</h2>
+    <form id="form">
+      <div class="fields" id="fields">
+        <label>Filing date <input type="date" id="filing_date" required></label>
+        <label>Day you want work to start <input type="date" id="start_date" required></label>
+      </div>
+      <button type="submit">Forecast</button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+    <div id="result" hidden aria-live="polite">
+      <p id="forecast"></p>
+      <p class="decision" id="decision"></p>
+    </div>
+  </section>
 </main>
 
 <script>
+let model;
+
+function isoDate(daysFromToday) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromToday);
+  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function nice(iso) {
+  return new Date(iso + "T00:00").toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric", year: "numeric" });
+}
+
 async function loadSample() {
   const rows = await (await fetch("/api/sample")).json();
   const body = document.getElementById("sample");
@@ -45,7 +81,64 @@ async function loadSample() {
   }
   if (!rows.length) document.getElementById("sample_note").textContent = "No database connected.";
 }
+
+async function buildForm() {
+  model = await (await fetch("/api/model")).json();
+  document.getElementById("filing_date").value = isoDate(0);
+  document.getElementById("start_date").value = isoDate(60);
+  const fields = document.getElementById("fields");
+  for (const x of model.inputs) {
+    const label = document.createElement("label");
+    if (x.type === "category") {
+      label.textContent = x.label;
+      const select = document.createElement("select");
+      select.name = x.name;
+      for (const level of [x.reference, ...Object.keys(x.effects)].sort()) {
+        select.add(new Option(level, level, false, level === x.reference));
+      }
+      label.append(select);
+    } else if (x.type === "number") {
+      label.textContent = x.label;
+      const input = document.createElement("input");
+      Object.assign(input, { type: "number", name: x.name, min: 0, max: x.max, step: "any", required: true, value: x.log ? 1500 : 0 });
+      label.append(input);
+    } else {
+      label.className = "check";
+      const box = document.createElement("input");
+      Object.assign(box, { type: "checkbox", name: x.name });
+      label.append(box, x.label);
+    }
+    fields.append(label);
+  }
+}
+
+async function forecast(event) {
+  event.preventDefault();
+  const inputs = {};
+  for (const x of model.inputs) {
+    const el = document.getElementsByName(x.name)[0];
+    inputs[x.name] = x.type === "yes/no" ? el.checked : x.type === "number" ? Number(el.value) : el.value;
+  }
+  const start = document.getElementById("start_date").value;
+  const response = await fetch("/api/forecast", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ filing_date: document.getElementById("filing_date").value, start_date: start, inputs }),
+  });
+  const result = await response.json();
+  document.getElementById("error").textContent = result.error || "";
+  document.getElementById("result").hidden = !response.ok;
+  if (!response.ok) return;
+  document.getElementById("forecast").textContent =
+    `About ${result.days} days to approval, so likely approved around ${nice(result.approval_date)}.`;
+  document.getElementById("decision").textContent = result.decision === "book"
+    ? `Book your crew for ${nice(start)}. The permit should be approved by then.`
+    : `Don't book your crew for ${nice(start)} yet. Plan to start on or after ${nice(result.approval_date)}.`;
+}
+
 loadSample();
+buildForm();
+document.getElementById("form").addEventListener("submit", forecast);
 </script>
 </body>
 </html>

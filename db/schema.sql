@@ -1,4 +1,4 @@
--- Sample of NYC DOB NOW job filings. The app runs this on start, so it is safe to run again.
+-- Sample of NYC DOB NOW job filings. The app runs this before reading the table; it is safe to run again.
 create table if not exists filings (
     job_filing_number text primary key,
     filing_date date not null,
