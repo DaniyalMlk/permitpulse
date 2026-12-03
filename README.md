@@ -13,6 +13,7 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 | `main.py` | Flask backend: serves the page, reads the database sample, applies the model and the decision rule |
 | `model.json` | The fitted v1 linear regression, copied from the model repo: intercept and each input's coefficients |
 | `index.html` | The page |
+| `static/` | The Archivo font (SIL Open Font License), served by Flask |
 | `db/schema.sql` | The `filings` table and its sample rows. The app runs it before reading the table |
 | `requirements.txt` | Python packages |
 | `hello.py` | The team's hello-world program |

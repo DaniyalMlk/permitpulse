@@ -5,53 +5,133 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PermitPulse</title>
 <style>
-  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1b1f24; background: #f6f7f9; }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
-  h1 { margin: 0 0 4px; }
-  h2 { font-size: 20px; margin: 0 0 12px; }
-  section { background: #fff; border: 1px solid #d9dee4; border-radius: 8px; padding: 20px; margin-top: 20px; }
-  table { width: 100%; border-collapse: collapse; font-size: 15px; }
-  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #d9dee4; }
-  .num { text-align: right; }
-  .muted { color: #5b6470; }
-  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
-  label { display: block; font-size: 14px; font-weight: 600; }
-  select, input[type=number], input[type=date] { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; font: inherit; border: 1px solid #d9dee4; border-radius: 6px; background: #fff; }
-  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
-  button { margin-top: 18px; padding: 10px 18px; font: inherit; font-weight: 600; color: #fff; background: #1f5fbf; border: 0; border-radius: 6px; cursor: pointer; }
-  .decision { font-size: 22px; font-weight: 700; margin: 8px 0 0; }
-  .error { color: #b3261e; font-weight: 600; }
-  @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }
+  /* Archivo (SIL Open Font License), served by Flask from static/ */
+  @font-face { font-family: Archivo; src: url("/static/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+
+  /* NYC construction fences and sidewalk sheds are painted hunter green; permits are posted on paper; caution is yellow */
+  :root {
+    --fence: #1d3a2a;
+    --fence-deep: #132a1e;
+    --paper: #f3f4ee;
+    --ink: #121612;
+    --muted: #5b655d;
+    --line: #d5d9cd;
+    --caution: #f4c430;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 Archivo, system-ui, sans-serif; color: var(--ink); background: var(--fence-deep); }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+
+  header { color: var(--paper); margin-bottom: 28px; }
+  .brand { font-weight: 800; font-stretch: 112%; font-size: 15px; letter-spacing: 0.02em; color: var(--caution); }
+  h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1; font-weight: 800; font-stretch: 72%; margin: 14px 0 12px; max-width: 14ch; }
+  .lead { margin: 0; max-width: 52ch; color: #c9d3c8; }
+
+  .layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: start; }
+  .card { background: var(--paper); border-radius: 6px; padding: 24px; }
+  h2 { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 14px; margin: 0; }
+
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 20px 0 0; padding: 16px 0 0; }
+  legend { font-weight: 700; font-size: 14px; padding: 0 8px 0 0; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 6px; }
+  label { display: block; font-size: 14px; color: var(--muted); }
+  select, input[type=number], input[type=date] {
+    display: block; width: 100%; margin-top: 4px; padding: 9px 10px; font: inherit; font-size: 15px; color: var(--ink);
+    background: #fff; border: 1px solid var(--line); border-radius: 4px;
+  }
+  .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+  .toggle:has(input:checked) { border-color: var(--fence); background: #e3ebe2; }
+  .toggle input { accent-color: var(--fence); margin: 0; }
+  button { margin-top: 22px; width: 100%; padding: 13px 18px; font: inherit; font-weight: 700; font-size: 16px; color: var(--ink); background: var(--caution); border: 0; border-radius: 4px; cursor: pointer; }
+  button:hover { filter: brightness(0.95); }
+  :focus-visible { outline: 3px solid #4a90e2; outline-offset: 2px; }
+  .error { color: #a3231a; font-weight: 600; margin: 10px 0 0; }
+
+  .result { position: sticky; top: 20px; }
+  .waiting { color: var(--muted); margin: 8px 0 0; }
+  .days { font-size: 88px; line-height: 0.95; font-weight: 800; font-stretch: 72%; margin: 18px 0 0; }
+  .days small { font-size: 22px; font-weight: 600; font-stretch: 100%; margin-left: 6px; }
+  .approval { margin: 6px 0 0; color: var(--muted); }
+  .approval strong { color: var(--ink); }
+  .decision { margin-top: 20px; padding: 16px; border-radius: 4px; font-weight: 700; font-size: 18px; line-height: 1.35; }
+  .decision span { display: block; font-weight: 400; font-size: 15px; margin-top: 4px; }
+  .decision.book { background: var(--fence); color: var(--paper); }
+  .decision.wait { background: var(--caution); color: var(--ink); }
+
+  .sample { margin-top: 20px; color: #c9d3c8; }
+  .sample h2 { color: var(--paper); font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; }
+  th { text-align: left; font-weight: 600; color: #93a395; padding: 6px 0; border-bottom: 1px solid #2f4a3a; }
+  td { padding: 8px 0; border-bottom: 1px solid #2f4a3a; color: var(--paper); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    .result { position: static; }
+  }
+  @media (max-width: 480px) {
+    .fields { grid-template-columns: 1fr; }
+    .days { font-size: 72px; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>PermitPulse</h1>
-  <p class="muted">How many days will the NYC Department of Buildings take to approve your permit?</p>
+  <header>
+    <div class="brand">PermitPulse</div>
+    <h1>Will your permit be ready when work starts?</h1>
+    <p class="lead">Tell us about your NYC building filing. We forecast how many days the Department of Buildings will take, and whether to book your crew for your start date.</p>
+  </header>
 
-  <section>
-    <h2>Sample filings from our database</h2>
+  <div class="layout">
+    <form class="card" id="form">
+      <h2>Your filing</h2>
+      <p class="hint">Most common choices are filled in. Change what's different about your job.</p>
+
+      <fieldset>
+        <legend>Dates</legend>
+        <div class="fields">
+          <label>Filing date <input type="date" id="filing_date" required></label>
+          <label>Day you want work to start <input type="date" id="start_date" required></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>The job</legend>
+        <div class="fields" id="choices"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Size</legend>
+        <div class="fields" id="numbers"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Check what applies</legend>
+        <div class="toggles" id="toggles"></div>
+      </fieldset>
+
+      <button type="submit">Check my dates</button>
+      <p id="error" class="error" role="alert"></p>
+    </form>
+
+    <section class="card result" aria-live="polite">
+      <h2>Forecast</h2>
+      <p class="waiting" id="waiting">Fill in your filing and press <strong>Check my dates</strong>.</p>
+      <div id="result" hidden>
+        <p class="days" id="days"></p>
+        <p class="approval" id="approval"></p>
+        <div class="decision" id="decision"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="sample">
+    <h2>Recent filings in our database</h2>
     <table>
       <thead><tr><th>Job filing</th><th>Job type</th><th class="num">Days to permit</th></tr></thead>
       <tbody id="sample"></tbody>
     </table>
-    <p class="muted" id="sample_note"></p>
-  </section>
-
-  <section>
-    <h2>Should you book your crew?</h2>
-    <form id="form">
-      <div class="fields" id="fields">
-        <label>Filing date <input type="date" id="filing_date" required></label>
-        <label>Day you want work to start <input type="date" id="start_date" required></label>
-      </div>
-      <button type="submit">Forecast</button>
-      <p id="error" class="error" role="alert"></p>
-    </form>
-    <div id="result" hidden aria-live="polite">
-      <p id="forecast"></p>
-      <p class="decision" id="decision"></p>
-    </div>
+    <p id="sample_note"></p>
   </section>
 </main>
 
@@ -86,29 +166,30 @@ async function buildForm() {
   model = await (await fetch("/api/model")).json();
   document.getElementById("filing_date").value = isoDate(0);
   document.getElementById("start_date").value = isoDate(60);
-  const fields = document.getElementById("fields");
   for (const x of model.inputs) {
-    const label = document.createElement("label");
     if (x.type === "category") {
-      label.textContent = x.label;
+      const label = document.createElement("label");
       const select = document.createElement("select");
       select.name = x.name;
       for (const level of [x.reference, ...Object.keys(x.effects)].sort()) {
         select.add(new Option(level, level, false, level === x.reference));
       }
-      label.append(select);
+      label.append(x.label, select);
+      document.getElementById("choices").append(label);
     } else if (x.type === "number") {
-      label.textContent = x.label;
+      const label = document.createElement("label");
       const input = document.createElement("input");
       Object.assign(input, { type: "number", name: x.name, min: 0, max: x.max, step: "any", required: true, value: x.log ? 1500 : 0 });
-      label.append(input);
+      label.append(x.label, input);
+      document.getElementById("numbers").append(label);
     } else {
-      label.className = "check";
+      const label = document.createElement("label");
+      label.className = "toggle";
       const box = document.createElement("input");
       Object.assign(box, { type: "checkbox", name: x.name });
       label.append(box, x.label);
+      document.getElementById("toggles").append(label);
     }
-    fields.append(label);
   }
 }
 
@@ -127,13 +208,26 @@ async function forecast(event) {
   });
   const result = await response.json();
   document.getElementById("error").textContent = result.error || "";
-  document.getElementById("result").hidden = !response.ok;
   if (!response.ok) return;
-  document.getElementById("forecast").textContent =
-    `About ${result.days} days to approval, so likely approved around ${nice(result.approval_date)}.`;
-  document.getElementById("decision").textContent = result.decision === "book"
-    ? `Book your crew for ${nice(start)}. The permit should be approved by then.`
-    : `Don't book your crew for ${nice(start)} yet. Plan to start on or after ${nice(result.approval_date)}.`;
+
+  document.getElementById("waiting").hidden = true;
+  document.getElementById("result").hidden = false;
+  const days = document.getElementById("days");
+  days.textContent = result.days;
+  days.append(Object.assign(document.createElement("small"), { textContent: result.days === 1 ? "day" : "days" }));
+  document.getElementById("approval").replaceChildren("Likely approved around ", Object.assign(document.createElement("strong"), { textContent: nice(result.approval_date) }));
+
+  const decision = document.getElementById("decision");
+  decision.className = "decision " + result.decision;
+  const detail = document.createElement("span");
+  if (result.decision === "book") {
+    decision.replaceChildren(`Book your crew for ${nice(start)}.`, detail);
+    detail.textContent = "The permit should be approved by then.";
+  } else {
+    decision.replaceChildren("Don't book your crew yet.", detail);
+    detail.textContent = `Your start date is before the likely approval. Plan to start on or after ${nice(result.approval_date)}.`;
+  }
+  decision.closest("section").scrollIntoView({ behavior: "smooth", block: "nearest" });  // on a phone the forecast sits below the form
 }
 
 loadSample();
