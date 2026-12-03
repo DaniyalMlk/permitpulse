@@ -1,8 +1,6 @@
 """PermitPulse backend: serves the website and connects it to the Supabase database.
 
-Forecasts come from the newest model available:
-  1. The HistGB quantile models (ml/) if models/permitpulse_histgb.joblib exists
-  2. Otherwise the linear regression stored in the database (model_coefficients)
+Forecasts come from the OLS fit in ml/ols_model.json. The database stores saved projects only.
 
 Security:
   - Every query uses parameters, never string building.
@@ -16,9 +14,9 @@ Security:
 import base64
 import hashlib
 import json
+import math
 import os
 import re
-import sys
 import threading
 import time
 from collections import deque
@@ -35,13 +33,9 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ROOT = Path(__file__).resolve().parent.parent
-LINEAR_MODEL = "weekday_regression_v1"
-HISTGB_MODEL = "histgb_quantile_v1"
-HISTGB_FILE = ROOT / "models" / "permitpulse_histgb.joblib"
-HISTGB_METRICS = ROOT / "models" / "metrics.json"
-
-# The free server has a small slice of CPU: one thread per forecast is faster than many
-os.environ.setdefault("OMP_NUM_THREADS", "1")
+MODEL_FILE = ROOT / "ml" / "ols_model.json"
+MODEL = json.loads(MODEL_FILE.read_text(encoding="utf-8"))
+LINEAR_MODEL = MODEL["name"]
 
 MAX_BODY_BYTES = 16_384          # a project is well under 1 KB
 MAX_PROJECTS = 2_000             # whole table
@@ -49,28 +43,15 @@ MAX_PROJECTS_PER_BROWSER = 100
 SAVES_PER_MINUTE = 30            # across everyone
 DB_REQUESTS_PER_MINUTE = 300     # across everyone
 DB_CONNECTIONS = 4               # at the same time
-MODEL_CACHE_SECONDS = 600
 HEALTH_CACHE_SECONDS = 15
 
-WORK_TYPES = {
-    "GeneralConstruction": "General construction",
-    "Plumbing": "Plumbing",
-    "MechanicSystems": "Mechanical systems",
-    "Structural": "Structural",
-    "Foundation": "Foundation",
-    "EarthWork": "Earth work",
-    "Sprinkler": "Sprinkler",
-    "StandPipe": "Standpipe",
-    "Shed": "Sidewalk shed",
-    "Scaffold": "Scaffold",
-    "Fence": "Fence",
-    "Sign": "Sign",
-    "CurbCut": "Curb cut",
-    "Antenna": "Antenna",
-    "Solar": "Solar",
-    "GreenRoof": "Green roof",
-    "ProtMechanicMethods": "Protection (mechanical methods)",
+COMMUNITY_BOARDS = {
+    int(term[len("Community Board["):-1])
+    for term in MODEL["coefficients"]
+    if term.startswith("Community Board[")
 }
+COMMUNITY_BOARDS.add(int(MODEL["references"]["Community Board"]))
+BOROUGH_BY_DIGIT = {"1": "Manhattan", "2": "Bronx", "3": "Brooklyn", "4": "Queens", "5": "Staten Island"}
 
 # No public API docs: the only client is our own page
 app = FastAPI(title="PermitPulse", docs_url=None, redoc_url=None, openapi_url=None)
@@ -152,15 +133,34 @@ class ProjectIn(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     name: str = Field("", max_length=200)
-    borough: Literal["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"]
-    job_type: Literal["Alteration", "Alteration CO", "New Building", "ALT-CO", "Full Demolition"] = "Alteration"
-    review_type: Literal["Professional Certification", "Standard Plan Examination"] = "Standard Plan Examination"
-    work_types: list[str] = Field([], max_length=len(WORK_TYPES))
-    estimated_cost: float = Field(0, ge=0, le=5_000_000_000)
-    floor_area: float = Field(0, ge=0, le=50_000_000)
-    dwelling_units: int = Field(0, ge=0, le=10_000)
-    building_type: Literal["1 Family", "2 Family", "3 Family", "Other"] | None = None
-    stories: int | None = Field(None, ge=1, le=200)
+    review_type: Literal["Professional Certification", "Standard Plan Examination"]
+    job_type: Literal[
+        "Alteration",
+        "New Building",
+        "Alteration CO",
+        "ALT-CO - New Building with Existing Elements to Remain",
+        "Full Demolition",
+    ]
+    owner_type: Literal[
+        "Corporation",
+        "Individual",
+        "Partnership",
+        "Non-Profit Organization Owned and Operated",
+        "Condo Unit Owner or Co-Op Tenant-shareholder",
+        "NYCHA/HHC Owned and Operated",
+        "School Construction Authority",
+        "NYC Agency",
+        "Other Government Owned and Operated",
+        "HPD",
+    ]
+    building_code: Literal["2022", "2014", "1968", "Prior to 1968", "2008"]
+    community_board: int
+    floor_area: float = Field(ge=0, le=50_000_000)
+    special_inspections: int = Field(ge=0, le=23)
+    nycecc: bool
+    curb_cut: bool
+    sprinkler: bool
+    shed: bool
     planned_filing_date: date
 
     @field_validator("name")
@@ -169,13 +169,12 @@ class ProjectIn(BaseModel):
         # drop control and invisible formatting characters (e.g. right-to-left overrides)
         return "".join(ch for ch in value if ch.isprintable()).strip()
 
-    @field_validator("work_types")
+    @field_validator("community_board")
     @classmethod
-    def known_work_types(cls, value):
-        unknown = [w for w in value if w not in WORK_TYPES]
-        if unknown:
-            raise ValueError("unknown work type")
-        return [w for w in WORK_TYPES if w in value]
+    def known_board(cls, value):
+        if value not in COMMUNITY_BOARDS:
+            raise ValueError("unknown community board")
+        return value
 
     @field_validator("planned_filing_date")
     @classmethod
@@ -183,6 +182,10 @@ class ProjectIn(BaseModel):
         if not date(2020, 1, 1) <= value <= date(2035, 12, 31):
             raise ValueError("must be between 2020 and 2035")
         return value
+
+
+def borough_for(board):
+    return BOROUGH_BY_DIGIT.get(str(board)[0], "Manhattan")
 
 
 def owner_hash(key, required):
@@ -247,101 +250,75 @@ def database():
 
 # ---------- Dates ----------
 
-def add_business_days(start, n):
-    try:
-        import holidays
-        closed = holidays.US(subdiv="NY", years=range(start.year, start.year + 4), observed=True)
-    except ImportError:
-        closed = {}
-    day, left = start, int(round(n))
-    while left > 0:
-        day += timedelta(days=1)
-        if day.weekday() < 5 and day not in closed:
-            left -= 1
-    return day
-
-
-def to_date(start, days, unit):
-    if unit == "business_days":
-        return add_business_days(start, days)
+def to_date(start, days):
     return start + timedelta(days=int(round(days)))
 
 
-# ---------- Linear regression (coefficients from the database) ----------
+# ---------- Linear regression (coefficients from ml/ols_model.json) ----------
 
 def term_label(term):
-    if term == "Initial_Cost":
-        return "Job cost"
-    if term == "Floor_Area":
+    if term == "log Floor Area":
         return "Floor area"
-    if term == "DwellingUnits":
-        return "Dwelling units"
-    if term == "SubmittedWeekend":
-        return "Filed on a weekend"
-    if term.endswith("_Borough"):
-        name = term.split("_")[0]
-        return "Borough: " + ("Staten Island" if name == "Staten" else name)
-    if term.startswith("WT_"):
-        return "Work type: " + WORK_TYPES.get(term[3:], term[3:])
+    if term == "Special Inspection Count":
+        return "Special inspections"
+    if term.endswith("]") and "[" in term:
+        name, level = term[:-1].split("[", 1)
+        prefix = {
+            "Filing Review Type": "Review",
+            "Job Type": "Job type",
+            "Owner Type": "Owner",
+            "Review Building Code": "Building code",
+            "Community Board": "Community board",
+        }.get(name, name)
+        return prefix + ": " + level
     return term
 
 
 def term_value(term, p):
+    """x for one coefficient. A dropped reference level is 0 for every dummy of that category."""
     if term == "(Intercept)":
-        return 1
-    if term == "Initial_Cost":
-        return p.estimated_cost
-    if term == "Floor_Area":
-        return p.floor_area
-    if term == "DwellingUnits":
-        return p.dwelling_units
-    if term == "SubmittedWeekend":
-        return 1 if p.planned_filing_date.isoweekday() >= 6 else 0
-    if term.endswith("_Borough"):
-        borough = "Staten" if p.borough == "Staten Island" else p.borough
-        return 1 if term.split("_")[0] == borough else 0
-    if term.startswith("WT_"):
-        return 1 if term[3:] in p.work_types else 0
-    return 0
-
-
-_model_cache = {"at": 0.0, "model": None}
-
-
-def linear_model():
-    # The coefficients rarely change, so forecasts do not need a database trip each time
-    if _model_cache["model"] and time.monotonic() - _model_cache["at"] < MODEL_CACHE_SECONDS:
-        return _model_cache["model"]
-    with database() as conn:
-        run = conn.execute(
-            "select r_squared, n_obs, residual_std_error from model_runs where name = %s", [LINEAR_MODEL]
-        ).fetchone()
-        coefs = conn.execute(
-            "select term, estimate from model_coefficients where model_name = %s", [LINEAR_MODEL]
-        ).fetchall()
-    if run is None or not coefs:
-        raise HTTPException(503, "The forecast model is not available right now.")
-    _model_cache.update(at=time.monotonic(), model=(run, coefs))
-    return run, coefs
+        return 1.0
+    if term == "log Floor Area":
+        return math.log1p(p.floor_area)
+    if term == "Special Inspection Count":
+        return float(p.special_inspections)
+    if term == "In Compliance with NYCECC":
+        return 1.0 if p.nycecc else 0.0
+    if term == "Curb Cut":
+        return 1.0 if p.curb_cut else 0.0
+    if term == "Sprinkler":
+        return 1.0 if p.sprinkler else 0.0
+    if term == "Shed":
+        return 1.0 if p.shed else 0.0
+    if term.endswith("]") and "[" in term:
+        name, level = term[:-1].split("[", 1)
+        actual = {
+            "Filing Review Type": p.review_type,
+            "Job Type": p.job_type,
+            "Owner Type": p.owner_type,
+            "Review Building Code": p.building_code,
+            "Community Board": str(p.community_board),
+        }.get(name)
+        return 1.0 if actual == level else 0.0
+    return 0.0
 
 
 def linear_forecast(p):
-    run, coefs = linear_model()
     base, total, factors = 0.0, 0.0, []
-    for row in coefs:
-        days = row["estimate"] * term_value(row["term"], p)
+    for term, estimate in MODEL["coefficients"].items():
+        days = estimate * term_value(term, p)
         total += days
-        if row["term"] == "(Intercept)":
+        if term == "(Intercept)":
             base = days
         elif abs(days) >= 0.05:
-            factors.append({"label": term_label(row["term"]), "days": round(days, 1)})
+            factors.append({"label": term_label(term), "days": round(days, 1)})
     factors.sort(key=lambda f: -abs(f["days"]))
     other = total - base - sum(f["days"] for f in factors)
     if abs(other) >= 0.05:
         factors.append({"label": "Other small factors", "days": round(other, 1)})
 
     # 80% range: +/- 1.2816 residual standard errors around the prediction
-    spread = 1.2816 * run["residual_std_error"]
+    spread = 1.2816 * MODEL["residual_std_error"]
     p50 = max(0.0, total)
     return {
         "model": LINEAR_MODEL,
@@ -352,138 +329,19 @@ def linear_forecast(p):
         "high_days": round(max(p50, total + spread), 1),
         "base_days": round(base, 1),
         "factors": factors,
-        "model_info": {"r_squared": run["r_squared"], "n_obs": run["n_obs"]},
-        "notes": ["Early model (R squared 0.04). A better model is being trained."],
-    }
-
-
-# ---------- Quantile model (file in models/, code in ml/) ----------
-
-_histgb = None
-_histgb_info = {}
-_histgb_lock = threading.Lock()
-
-
-def load_histgb():
-    global _histgb, _histgb_info
-    with _histgb_lock:
-        if _histgb is None and HISTGB_FILE.exists():
-            sys.path.insert(0, str(ROOT / "ml"))
-            from predictor import PermitPulsePredictor
-            predictor = PermitPulsePredictor(str(HISTGB_FILE))
-            _histgb_info = histgb_scores(predictor.bundle)
-            _histgb = predictor
-    return _histgb
-
-
-def histgb_scores(bundle):
-    """Scores from models/metrics.json, measured on a year of filings the model did not train on."""
-    info = {"trained_on": bundle.get("training_years")}
-    try:
-        scores = json.loads(HISTGB_METRICS.read_text())[f"{bundle['validation_year']}_validation"]["all"]
-        info["r_squared"] = round(scores["p50_r2"], 3)
-        info["typical_error"] = round(scores["p50_mae"], 1)
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return info
-
-
-# our work type codes -> the yes/no column for it in the DOB data
-WORK_COLUMNS = {
-    "GeneralConstruction": "general_construction_work_type",
-    "Plumbing": "plumbing_work_type",
-    "MechanicSystems": "mechanical_systems_work_type",
-    "Structural": "structural_work_type",
-    "Foundation": "foundation_work_type",
-    "EarthWork": "earth_work_work_type",
-    "Sprinkler": "sprinkler_work_type",
-    "StandPipe": "stand_pipe_work_type",
-    "Shed": "shed_work_type",
-    "Scaffold": "scaffold_work_type",
-    "Fence": "fence_work_type",
-    "Sign": "sign_work_type",
-    "CurbCut": "curb_cut_work_type",
-    "Antenna": "antenna_work_type",
-    "Solar": "solar_work_type",
-    "GreenRoof": "green_roof_work_type",
-    "ProtMechanicMethods": "protection_mechanical_methods_work_type",
-}
-DATASET_JOB_TYPES = {"ALT-CO": "ALT-CO - New Building with Existing Elements to Remain"}
-
-
-def known_value(predictor, column, value):
-    """Spell a form value the way the training data did (e.g. Manhattan -> MANHATTAN)."""
-    try:
-        encoder = predictor.bundle["preprocessor"].named_transformers_["categorical"]
-        known = [str(k) for k in encoder.categories_[list(encoder.feature_names_in_).index(column)]]
-    except (KeyError, AttributeError, ValueError):
-        return value
-    wanted = value.casefold()
-    for k in known:
-        if k.casefold() == wanted:
-            return k
-    for k in known:
-        if k.casefold().startswith(wanted):
-            return k
-    return value
-
-
-def histgb_forecast(p, predictor):
-    request = {
-        "filing_date": p.planned_filing_date.isoformat(),
-        "filing_review_type": known_value(predictor, "filing_review_type", p.review_type),
-        "job_type": known_value(predictor, "job_type", DATASET_JOB_TYPES.get(p.job_type, p.job_type)),
-        "borough": known_value(predictor, "borough", p.borough),
-        "filing_kind": "I",  # a new job is an initial filing (job number ends in -I1)
-        "initial_cost": p.estimated_cost,
-        "total_construction_floor_area": p.floor_area,
-        "proposed_dwelling_units": p.dwelling_units,
-    }
-    if p.building_type:
-        request["building_type"] = known_value(predictor, "building_type", p.building_type)
-    if p.stories:
-        request["proposed_no_of_stories"] = p.stories
-    chosen = {WORK_COLUMNS[w] for w in p.work_types}
-    for column in predictor.bundle["work_columns"]:
-        request[column] = "YES" if column in chosen else "NO"
-
-    out = predictor.predict(request)
-    return {
-        "model": HISTGB_MODEL,
-        "model_type": "histgb_quantile",
-        "unit": "business_days",
-        "p50_days": out["p50"],
-        "low_days": out["p10"],
-        "high_days": out["p90"],
-        "base_days": None,
-        "factors": [],
-        "model_info": dict(_histgb_info),
-        "notes": list(out.get("notes", [])),
+        "model_info": {"r_squared": round(MODEL["r_squared"], 3), "n_obs": MODEL["n_obs"]},
+        "notes": ["Calendar days from filing to approval. The range is about an 80% interval around the prediction."],
     }
 
 
 def forecast(p):
-    note = None
-    if HISTGB_FILE.exists():
-        try:
-            return with_dates(histgb_forecast(p, load_histgb()), p.planned_filing_date)
-        except Exception as error:  # a broken model file should not take the site down
-            note = f"New model could not run ({type(error).__name__}); used the regression instead."
-    result = linear_forecast(p)
-    if note:
-        result["notes"].append(note)
-    return with_dates(result, p.planned_filing_date)
+    return with_dates(linear_forecast(p), p.planned_filing_date)
 
 
 def with_dates(result, start):
     for key in ("p50", "low", "high"):
-        result[key + "_date"] = to_date(start, result[key + "_days"], result["unit"]).isoformat()
+        result[key + "_date"] = to_date(start, result[key + "_days"]).isoformat()
     return result
-
-
-# load the model while the server starts, so the first forecast does not wait for it
-if HISTGB_FILE.exists():
-    threading.Thread(target=load_histgb, daemon=True).start()
 
 
 # ---------- API ----------
@@ -493,7 +351,7 @@ _health_cache = {"at": 0.0, "database": None}
 
 @app.get("/api/health")
 def health():
-    status = {"server": "ok", "model": HISTGB_MODEL if HISTGB_FILE.exists() else LINEAR_MODEL}
+    status = {"server": "ok", "model": LINEAR_MODEL}
     if time.monotonic() - _health_cache["at"] > HEALTH_CACHE_SECONDS:
         try:
             with database() as conn:
@@ -517,8 +375,9 @@ def list_projects(x_owner_key: str | None = Header(None)):
     with database() as conn:
         rows = conn.execute(
             """
-            select p.id, p.name, p.borough, p.job_type, p.review_type, p.work_types, p.estimated_cost,
-                   p.floor_area, p.dwelling_units, p.building_type, p.stories, p.planned_filing_date,
+            select p.id, p.name, p.borough, p.job_type, p.review_type, p.owner_type, p.building_code,
+                   p.community_board, p.floor_area, p.special_inspections, p.nycecc, p.curb_cut,
+                   p.sprinkler, p.shed, p.planned_filing_date,
                    f.model_name, f.predicted_days, f.low_days, f.high_days, f.unit,
                    coalesce(p.owner_hash = %(owner)s, false) as mine
             from projects p
@@ -534,7 +393,7 @@ def list_projects(x_owner_key: str | None = Header(None)):
     for row in rows:
         row["p50_date"] = None
         if row["predicted_days"] is not None:
-            row["p50_date"] = to_date(row["planned_filing_date"], float(row["predicted_days"]), row["unit"]).isoformat()
+            row["p50_date"] = to_date(row["planned_filing_date"], float(row["predicted_days"])).isoformat()
     return rows
 
 
@@ -552,27 +411,35 @@ def save_project(p: ProjectIn, x_owner_key: str | None = Header(None)):
             raise HTTPException(503, "Saving is paused because the database is full.")
         if counts["mine"] >= MAX_PROJECTS_PER_BROWSER:
             raise HTTPException(429, f"You can keep up to {MAX_PROJECTS_PER_BROWSER} projects. Delete some to save more.")
-        if result["model"] == HISTGB_MODEL:
-            info = result["model_info"]
-            conn.execute(
-                """
-                insert into model_runs (name, description, r_squared, model_type) values (%s, %s, %s, %s)
-                on conflict (name) do nothing
-                """,
-                [HISTGB_MODEL,
-                 f"HistGradientBoosting quantile models (P10/P50/P90), business days, trained on {info.get('trained_on')} filings",
-                 info.get("r_squared"), "histgb_quantile"],
-            )
-        project = conn.execute(
+        conn.execute(
             """
-            insert into projects (name, borough, job_type, review_type, work_types, estimated_cost, floor_area,
-                                  dwelling_units, building_type, stories, planned_filing_date, owner_hash)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            returning id
+            insert into model_runs (name, description, n_obs, r_squared, adj_r_squared, residual_std_error)
+            values (%s, %s, %s, %s, %s, %s)
+            on conflict (name) do update set
+              n_obs = excluded.n_obs,
+              r_squared = excluded.r_squared,
+              adj_r_squared = excluded.adj_r_squared,
+              residual_std_error = excluded.residual_std_error
             """,
-            [p.name or "Untitled project", p.borough, p.job_type, p.review_type, p.work_types, p.estimated_cost,
-             p.floor_area, p.dwelling_units, p.building_type, p.stories, p.planned_filing_date, owner],
-        ).fetchone()
+            [LINEAR_MODEL,
+             "OLS of calendar days to first permit on the 11-predictor specification",
+             MODEL["n_obs"], MODEL["r_squared"], MODEL["adj_r_squared"], MODEL["residual_std_error"]],
+        )
+        try:
+            project = conn.execute(
+                """
+                insert into projects (name, borough, job_type, review_type, owner_type, building_code,
+                                      community_board, floor_area, special_inspections, nycecc, curb_cut,
+                                      sprinkler, shed, planned_filing_date, owner_hash)
+                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                returning id
+                """,
+                [p.name or "Untitled project", borough_for(p.community_board), p.job_type, p.review_type,
+                 p.owner_type, p.building_code, p.community_board, p.floor_area, p.special_inspections,
+                 p.nycecc, p.curb_cut, p.sprinkler, p.shed, p.planned_filing_date, owner],
+            ).fetchone()
+        except psycopg.errors.UndefinedColumn:
+            raise HTTPException(503, "The database needs db/004_ols_inputs.sql before projects can be saved.")
         conn.execute(
             """
             insert into forecasts (project_id, model_name, predicted_days, low_days, high_days, unit)
