@@ -1,35 +1,105 @@
 import { useEffect, useRef, useState } from "react";
 import { ForecastView } from "./ForecastView.jsx";
 import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { motion } from "./copy.js";
 import { saveDraft } from "./dates.js";
 import { Link, navigate } from "./router.jsx";
 
-const PARTS = [
-  { id: "part-dates", label: "Dates" },
-  { id: "part-job", label: "The job" },
-  { id: "part-size", label: "Size" },
-  { id: "part-extras", label: "Extras" },
+/* The four stages of a first check. After the first forecast, all of them sit on one page. */
+const STAGES = [
+  { title: "Dates", note: "When you file with DOB, and when you'd like work to start." },
+  { title: "The job", note: "What the work is and who checks the plans. The most common answers are already picked." },
+  { title: "Size", note: "Rough numbers are fine." },
+  { title: "Anything else?", note: "Tick what applies, or leave them all empty." },
 ];
 
-/* Which part of the form you're on. Tap one to jump to it. */
-function StepBar() {
-  const [here, setHere] = useState(PARTS[0].id);
-  useEffect(() => {
-    const seen = new IntersectionObserver((entries) => {
-      const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-      if (top) setHere(top.target.id);
-    }, { rootMargin: "-140px 0px -55% 0px" });
-    PARTS.forEach((part) => { const el = document.getElementById(part.id); if (el) seen.observe(el); });
-    return () => seen.disconnect();
-  }, []);
+function DateFields({ filingDate, startDate, onFilingDate, onStartDate }) {
   return (
-    <nav className="stepbar" aria-label="Parts of the form">
-      {PARTS.map((part, i) => (
-        <a key={part.id} href={`#${part.id}`} className={part.id === here ? "here" : ""} aria-current={part.id === here ? "step" : undefined}>
-          <span className="n">{i + 1}</span>{part.label}
-        </a>
-      ))}
-    </nav>
+    <>
+      <div className="two">
+        <div className="q">
+          <label className="q-label" htmlFor="filing_date">When do you file with DOB?</label>
+          <input className="control" type="date" id="filing_date" required value={filingDate} onChange={(event) => onFilingDate(event.target.value)} />
+        </div>
+        <div className="q">
+          <label className="q-label" htmlFor="start_date">When do you want work to start?</label>
+          <input className="control" type="date" id="start_date" required value={startDate} onChange={(event) => onStartDate(event.target.value)} />
+        </div>
+      </div>
+      <p className="q-hint">Already filed? Use the day you filed.</p>
+    </>
+  );
+}
+
+function StageQuestions({ stage, props }) {
+  const { model, values, onChange } = props;
+  if (stage === 0) return <DateFields {...props} />;
+  if (!model || !values) return null;
+  if (stage === 1) return <><DescriptionQuestion model={model} values={values} onChange={onChange} /><JobQuestions model={model} values={values} onChange={onChange} /></>;
+  if (stage === 2) return <SizeQuestions model={model} values={values} onChange={onChange} />;
+  return <ExtraQuestions model={model} values={values} onChange={onChange} />;
+}
+
+/* What's missing on a stage, in plain words. The server checks everything again. */
+function stageProblem(stage, { filingDate, startDate, model, values }) {
+  if (stage === 0 && (!filingDate || !startDate)) return "Pick both dates.";
+  if (stage === 2 && model) {
+    const empty = model.inputs.find((x) => x.type === "number" && (values[x.name] === "" || values[x.name] == null));
+    if (empty) return `Enter a number for ${empty.label.toLowerCase()}. A rough guess is fine.`;
+  }
+  return "";
+}
+
+function Guided(props) {
+  const { onSubmit, error } = props;
+  const [stage, setStage] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [direction, setDirection] = useState(1);
+  const headingRef = useRef(null);
+  const last = stage === STAGES.length - 1;
+
+  useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [stage]);
+
+  async function next(event) {
+    event.preventDefault();
+    const issue = stageProblem(stage, props);
+    setProblem(issue);
+    if (issue) return;
+    if (last) {
+      if (await onSubmit()) {
+        // The page switches to the full view; bring the forecast into view (it sits below the form on phones)
+        setTimeout(() => document.querySelector(".result-column")?.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" }), 60);
+      }
+      return;
+    }
+    setDirection(1);
+    setStage(stage + 1);
+    window.scrollTo({ top: 0, behavior: motion ? "smooth" : "auto" });
+  }
+
+  function back() {
+    setProblem("");
+    setDirection(-1);
+    setStage(stage - 1);
+  }
+
+  return (
+    <form className="card guided" noValidate onSubmit={next}>
+      <div className="progress" aria-hidden="true">
+        {STAGES.map((s, i) => <span key={s.title} className={i <= stage ? "done" : ""} />)}
+      </div>
+      <p className="stage-count">Step {stage + 1} of {STAGES.length}</p>
+      <div key={stage} className={"stage " + (direction > 0 ? "from-right" : "from-left")}>
+        <h2 ref={headingRef} tabIndex={-1}>{STAGES[stage].title}</h2>
+        <p className="stage-note">{STAGES[stage].note}</p>
+        <StageQuestions stage={stage} props={props} />
+      </div>
+      <p className="error" role="alert">{problem || error}</p>
+      <div className="stage-nav">
+        {stage > 0 ? <button className="text-button" type="button" onClick={back}>Back</button> : <span />}
+        <button className="cta big" type="submit">{last ? "See my forecast" : "Next"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -93,17 +163,41 @@ function SaveBar({ user, openProject, draft, onSaved }) {
   );
 }
 
-export function Check({
-  model, values, onChange, filingDate, startDate, onFilingDate, onStartDate,
-  result, error, onSubmit, user, openProject, onSaved, onNewJob, draft,
-}) {
+function Full(props) {
+  const { result, error, onSubmit, user, openProject, onSaved, draft } = props;
   const resultRef = useRef(null);
 
   async function submit(event) {
     event.preventDefault();
-    if (await onSubmit()) resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (await onSubmit()) resultRef.current?.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" });
   }
 
+  return (
+    <div className="layout">
+      <form className="card" noValidate onSubmit={submit}>
+        {STAGES.map((stage, i) => (
+          <div className="part" key={stage.title}>
+            <div className="part-head"><span className="n">{i + 1}</span><h3>{stage.title}</h3></div>
+            <StageQuestions stage={i} props={props} />
+          </div>
+        ))}
+        <button className="cta big submit" type="submit">Check my dates</button>
+        <p className="error" role="alert">{error}</p>
+      </form>
+      <div className="result-column" ref={resultRef}>
+        <section className="card result" aria-live="polite">
+          <h3>Your forecast</h3>
+          {result ? <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} /> : null}
+        </section>
+        {result ? <SaveBar user={user} openProject={openProject} draft={draft} onSaved={onSaved} /> : null}
+      </div>
+    </div>
+  );
+}
+
+export function Check(props) {
+  const { result, openProject, onNewJob } = props;
+  const guided = !result && !openProject;
   return (
     <section className="tool page-top">
       <div className="wrap">
@@ -111,62 +205,11 @@ export function Check({
         <p className="section-intro">
           {openProject
             ? <>Editing <strong>{openProject.name}</strong>. Press <strong>Save changes</strong> under the forecast to keep what you change. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>
-            : "It takes about a minute. Each question starts on the most common answer, so change only what's different about your job."}
+            : guided
+              ? "Four short steps. Each question starts on the most common answer, so change only what's different about your job."
+              : <>Change any answer and the forecast updates. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>}
         </p>
-        <div className="layout">
-          <form className="card" noValidate onSubmit={submit}>
-            <StepBar />
-            <div className="part" id="part-dates">
-              <div className="part-head"><span className="n">1</span><h3>Dates</h3></div>
-              <div className="two">
-                <div className="q">
-                  <label className="q-label" htmlFor="filing_date">When do you file with DOB?</label>
-                  <input className="control" type="date" id="filing_date" required value={filingDate} onChange={(event) => onFilingDate(event.target.value)} />
-                </div>
-                <div className="q">
-                  <label className="q-label" htmlFor="start_date">When do you want work to start?</label>
-                  <input className="control" type="date" id="start_date" required value={startDate} onChange={(event) => onStartDate(event.target.value)} />
-                </div>
-              </div>
-              <p className="q-hint">Already filed? Use the day you filed.</p>
-            </div>
-            <div className="part" id="part-job">
-              <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
-              {model && values ? (
-                <>
-                  <DescriptionQuestion model={model} values={values} onChange={onChange} />
-                  <JobQuestions model={model} values={values} onChange={onChange} />
-                </>
-              ) : null}
-            </div>
-            <div className="part" id="part-size">
-              <div className="part-head"><span className="n">3</span><h3>Size</h3></div>
-              {model && values ? <SizeQuestions model={model} values={values} onChange={onChange} /> : null}
-            </div>
-            <div className="part" id="part-extras">
-              <div className="part-head"><span className="n">4</span><h3>Anything else?</h3></div>
-              {model && values ? <ExtraQuestions model={model} values={values} onChange={onChange} /> : null}
-            </div>
-            <button className="cta big submit" type="submit">Check my dates</button>
-            <p className="error" role="alert">{error}</p>
-          </form>
-
-          <div className="result-column" ref={resultRef}>
-            <section className="card result" aria-live="polite">
-              <h3>Your forecast</h3>
-              {result ? (
-                <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} />
-              ) : (
-                <div className="empty">
-                  <p className="days">?<small>days</small></p>
-                  <span className="track" />
-                  <p>Answer the questions, then press <strong>Check my dates</strong>. Your forecast shows up here.</p>
-                </div>
-              )}
-            </section>
-            {result ? <SaveBar user={user} openProject={openProject} draft={draft} onSaved={onSaved} /> : null}
-          </div>
-        </div>
+        {guided ? <Guided {...props} /> : <Full {...props} />}
       </div>
     </section>
   );

@@ -40,7 +40,7 @@ export function Home({ demo, rows, sampleNote, user }) {
         <div className="wrap">
           <h2 className="section-title">How it works</h2>
           <ol className="steps">
-            <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
+            <li><strong>Answer four short steps</strong>Dates, the job, its size, and anything else that applies. The most common answers are already picked.</li>
             <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described.</li>
             <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start. Save the job and we show you when the forecast changes.</li>
           </ol>

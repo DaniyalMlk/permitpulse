@@ -126,20 +126,6 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
       <p className="days" ref={daysRef}>{demo ? <>0<small>days</small></> : null}</p>
       <p className="approval">around <strong>{longDate(result.approval_date)}</strong></p>
       <p className="range">8 in 10 similar filings took <strong>{result.low_days} to {result.high_days} days</strong>.</p>
-      <div className="timeline">
-        <div className="track" />
-        <div className="band" ref={bandRef} />
-        <div className="fill" ref={fillRef} />
-        <div className="gap" ref={gapRef} />
-        <div className="pin" ref={pinRef} />
-      </div>
-      <p className="filed">Filed {shortDate(filing)}</p>
-      <ul className="key">
-        <li><i className="sw-fill" />Waiting for the permit</li>
-        <li><i className="sw-band" />Likely range<b>{shortDate(tLow.toISOString().slice(0, 10))} to {shortDate(tHigh.toISOString().slice(0, 10))}</b></li>
-        <li><i className="sw-pin" />Day work starts<b>{shortDate(start)}</b></li>
-        <li hidden={spare >= 0}><i className="sw-gap" />A booked crew would sit idle<b>{dayCount(Math.max(0, -spare))}</b></li>
-      </ul>
       <div className={"decision " + result.decision} ref={decisionRef}>
         <span className="icon">{ICONS[result.decision]}</span>
         <div>
@@ -152,6 +138,18 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
           </span>
         </div>
       </div>
+      <div className="timeline">
+        <div className="track" />
+        <div className="band" ref={bandRef} />
+        <div className="fill" ref={fillRef} />
+        <div className="gap" ref={gapRef} />
+        <div className="pin" ref={pinRef} />
+      </div>
+      <p className="filed">Filed {shortDate(filing)}. The shaded stretch is the likely range.</p>
+      <ul className="key">
+        <li><i className="sw-pin" />Day work starts<b>{shortDate(start)}</b></li>
+        <li hidden={spare >= 0}><i className="sw-gap" />A booked crew would sit idle<b>{dayCount(Math.max(0, -spare))}</b></li>
+      </ul>
       {demo || !result.drivers?.length ? null : (
         <div className="drivers">
           <h4>What moves your forecast</h4>
