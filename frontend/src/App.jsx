@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GearButton, GearPanel, ProjectsPanel } from "./Account.jsx";
 import { ForecastView } from "./ForecastView.jsx";
 import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { motion } from "./copy.js";
@@ -15,6 +16,15 @@ export function App() {
   const [demo, setDemo] = useState(null);
   const [rows, setRows] = useState([]);
   const [sampleNote, setSampleNote] = useState("");
+  const [user, setUser] = useState(null);
+  const [preferences, setPreferences] = useState(null);
+  const [panel, setPanel] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [openProject, setOpenProject] = useState(null);
+  const [projectName, setProjectName] = useState("");
+  const [gearValues, setGearValues] = useState(null);
+  const [accountError, setAccountError] = useState("");
+  const [accountNote, setAccountNote] = useState("");
   const resultRef = useRef(null);
   const latest = useRef(0);
   const timer = useRef(null);
@@ -25,7 +35,21 @@ export function App() {
       const loaded = await (await fetch("/api/model")).json();
       if (cancel) return;
       setModel(loaded);
-      setValues(initialValues(loaded));
+      const starting = initialValues(loaded);
+      setValues(starting);
+      setGearValues(starting);
+      try {
+        const me = await fetch("/api/me");
+        if (me.ok && !cancel) {
+          setUser(await me.json());
+          const pref = await (await fetch("/api/preferences")).json();
+          if (!cancel && pref.inputs) {
+            setPreferences(pref.inputs);
+            setValues(pref.inputs);
+            setGearValues(pref.inputs);
+          }
+        }
+      } catch { /* the forecast still works without an account */ }
       const demoInputs = initialValues(loaded);
       demoInputs["Filing Review Type"] = "Standard Plan Examination";
       demoInputs["Job Type"] = "New Building";
@@ -76,6 +100,89 @@ export function App() {
     return () => clearTimeout(timer.current);
   }, [values, filingDate, startDate, live]);
 
+  function openGear() {
+    setPanel("gear");
+    if (preferences) setGearValues({ ...preferences });
+  }
+
+  async function openProjects() {
+    setAccountError("");
+    setAccountNote("");
+    setPanel("projects");
+    if (!user) return;
+    const response = await fetch("/api/projects");
+    if (response.ok) setProjects(await response.json());
+  }
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setUser(null);
+    setOpenProject(null);
+    setProjectName("");
+    setProjects([]);
+  }
+
+  function startNewProject() {
+    setOpenProject(null);
+    setProjectName("");
+    setFilingDate(isoDate(0));
+    setStartDate(isoDate(60));
+    if (preferences) setValues({ ...preferences });
+    setAccountError("");
+    setAccountNote("Started a new project from your defaults.");
+  }
+
+  function loadProject(project) {
+    setOpenProject(project);
+    setProjectName(project.name);
+    setFilingDate(project.filing_date);
+    setStartDate(project.start_date);
+    setValues({ ...project.inputs });
+    setAccountError("");
+    setAccountNote("");
+  }
+
+  async function saveProject(creating) {
+    setAccountError("");
+    setAccountNote("");
+    const response = await fetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
+      method: creating ? "POST" : "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: projectName,
+        filing_date: filingDate,
+        start_date: startDate,
+        inputs: inputsFor(values),
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setAccountError(body.error || "Couldn't save that project.");
+      return;
+    }
+    setOpenProject(body);
+    setProjectName(body.name);
+    const list = await fetch("/api/projects");
+    if (list.ok) setProjects(await list.json());
+    setAccountNote(creating ? "Saved as a new project." : "Updated this project.");
+  }
+
+  async function deleteProject(project) {
+    setAccountError("");
+    const response = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      setAccountError(body.error || "Couldn't delete that project.");
+      return;
+    }
+    if (openProject && openProject.id === project.id) {
+      setOpenProject(null);
+      setProjectName("");
+    }
+    const list = await fetch("/api/projects");
+    if (list.ok) setProjects(await list.json());
+  }
+
   async function onSubmit(event) {
     event.preventDefault();
     clearTimeout(timer.current);
@@ -93,6 +200,7 @@ export function App() {
           <nav>
             <a href="#how">How it works</a>
             <a href="#data">The data</a>
+            <GearButton onClick={openGear} />
             <a className="cta" href="#tool">Check my dates</a>
           </nav>
         </div>
@@ -145,6 +253,7 @@ export function App() {
           <div className="wrap">
             <h2 className="section-title">Check your dates</h2>
             <p className="section-intro">It takes about a minute. Each question starts on the most common answer, so change only what's different about your job.</p>
+            {new URLSearchParams(window.location.search).get("auth") === "failed" ? <p className="section-intro">Sign-in didn't finish. Try Google or GitHub again.</p> : null}
             <div className="layout">
               <form className="card" id="form" noValidate onSubmit={onSubmit}>
                 <div className="part">
@@ -173,7 +282,10 @@ export function App() {
                   <div className="part-head"><span className="n">4</span><h3>Anything else?</h3></div>
                   <div id="extras">{model && values ? <ExtraQuestions model={model} values={values} onChange={change} /> : null}</div>
                 </div>
-                <button className="cta big submit" type="submit">Check my dates</button>
+                <div className="form-actions">
+                  <button className="cta big submit" type="submit">Check my dates</button>
+                  <button className="cta big save-projects" type="button" onClick={openProjects}>Save my projects</button>
+                </div>
                 <p id="error" className="error" role="alert">{error}</p>
               </form>
 
@@ -231,6 +343,35 @@ export function App() {
           </div>
         </section>
       </main>
+      {panel === "gear" ? (
+        <GearPanel
+          model={model}
+          user={user}
+          values={gearValues}
+          onChange={(name, value) => setGearValues((current) => ({ ...(current || {}), [name]: value }))}
+          onClose={() => setPanel(null)}
+          onSignOut={signOut}
+          onSaved={(inputs) => { setPreferences(inputs); setGearValues(inputs); }}
+        />
+      ) : null}
+      {panel === "projects" ? (
+        <ProjectsPanel
+          user={user}
+          projects={projects}
+          openProject={openProject}
+          name={projectName}
+          onName={setProjectName}
+          onLoad={loadProject}
+          onNew={startNewProject}
+          onUpdate={() => saveProject(false)}
+          onCreate={() => saveProject(true)}
+          onDelete={deleteProject}
+          onClose={() => setPanel(null)}
+          onSignOut={signOut}
+          error={accountError}
+          note={accountNote}
+        />
+      ) : null}
       <footer>
         <div className="wrap">
           <p>PermitPulse is a student project for TECH-UB 24 at NYU, Fall 2026, by Daniyal Malik, Walter Kusuma, Allan You, Justin Sun and Jiayi Xu. It is not affiliated with the NYC Department of Buildings.</p>

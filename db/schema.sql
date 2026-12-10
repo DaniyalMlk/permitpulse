@@ -12,3 +12,28 @@ insert into filings values
     ('X01098027-S5', '2025-01-31', '2025-07-17', 'New Building', 167),
     ('X01272095-I1', '2025-08-22', '2025-10-21', 'Full Demolition', 60)
 on conflict (job_filing_number) do nothing;
+
+create table if not exists users (
+    id bigint generated always as identity primary key,
+    provider text not null check (provider in ('google', 'github')),
+    provider_account_id text not null,
+    display_name text not null,
+    email text,
+    unique (provider, provider_account_id)
+);
+
+create table if not exists preferences (
+    user_id bigint primary key references users (id) on delete cascade,
+    inputs jsonb not null
+);
+
+create table if not exists projects (
+    id bigint generated always as identity primary key,
+    user_id bigint not null references users (id) on delete cascade,
+    name text not null,
+    filing_date date not null,
+    start_date date not null,
+    inputs jsonb not null,
+    updated_at timestamptz not null default now(),
+    unique (user_id, name)
+);

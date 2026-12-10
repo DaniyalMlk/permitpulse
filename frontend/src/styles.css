@@ -45,6 +45,9 @@
   .topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; }
   .brand { font-weight: 800; font-size: 18px; font-stretch: 112%; color: var(--caution); text-decoration: none; }
   .topbar nav { display: flex; align-items: center; gap: 22px; }
+  .gear { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--caution); cursor: pointer; }
+  .gear svg { width: 22px; height: 22px; }
+  @media (hover: hover) { .gear:hover { background: rgba(244, 196, 48, 0.16); } }
   .topbar nav a:not(.cta) { color: var(--soft); text-decoration: none; font-weight: 600; font-size: 15px; }
   @media (hover: hover) { .topbar nav a:not(.cta):hover { color: var(--paper); } }
 
@@ -199,6 +202,29 @@
 
   .submit { width: 100%; margin-top: 30px; background: var(--fence); color: var(--caution); }
   @media (hover: hover) { .submit:hover { background: #2a4e38; } }
+  .form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+  .form-actions .submit, .form-actions .save-projects { width: auto; flex: 1 1 220px; margin-top: 0; }
+  .save-projects { background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
+  @media (hover: hover) { .save-projects:hover { background: var(--tint); } }
+
+  .sheet-back { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.45); }
+  .sheet { width: min(720px, 100%); max-height: min(88vh, 920px); overflow: auto; padding: 28px; border-radius: 28px; background: var(--paper); color: var(--ink); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .sheet-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--tint); color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+  .sheet-note { margin-top: 8px; color: var(--muted); }
+  .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
+  .signin { display: grid; gap: 12px; }
+  .signin .cta { width: 100%; }
+  .github { background: var(--fence); color: var(--paper); }
+  @media (hover: hover) { .github:hover { background: #2a4e38; } }
+  .text-button { border: 0; background: transparent; color: var(--fence); font: inherit; font-weight: 700; cursor: pointer; }
+  .text-button.danger { color: #a3231a; }
+  .project-list { margin: 8px 0 0; padding: 0; list-style: none; }
+  .project-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .project-row div { flex: 1 1 180px; }
+  .project-row .meta { display: block; color: var(--muted); font-size: 14px; }
+  .open-project { margin-top: 12px; font-weight: 700; }
+  .sheet .q { margin-top: 18px; }
   .error { min-height: 1px; margin-top: 10px; color: #a3231a; font-weight: 600; }
 
   .result { position: sticky; top: 84px; scroll-margin-top: 84px; }
