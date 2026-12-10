@@ -33,8 +33,19 @@ export function App() {
   const [demo, setDemo] = useState(null);
   const [welcome, setWelcome] = useState(false);
   const [focusDefaults, setFocusDefaults] = useState(0);
+  const [barButton, setBarButton] = useState(false);
   const latest = useRef(0);
   const timer = useRef(null);
+
+  // On the landing page, the top bar's button shows only once the hero's button has scrolled away
+  useEffect(() => {
+    setBarButton(false);
+    const heroButton = path === "/" && document.querySelector(".hero .actions");
+    if (!heroButton) return undefined;
+    const watch = new IntersectionObserver(([entry]) => setBarButton(!entry.isIntersecting), { rootMargin: "-64px 0px 0px 0px" });
+    watch.observe(heroButton);
+    return () => watch.disconnect();
+  }, [path]);
 
   useEffect(() => {
     let cancel = false;
@@ -162,7 +173,7 @@ export function App() {
           <nav>
             {user ? <Link className={path === "/projects" ? "nav-link here" : "nav-link"} to="/projects">My projects</Link> : null}
             {user === null && path !== "/sign-in" ? <Link className="nav-link" to="/sign-in">Sign in</Link> : null}
-            {path !== "/check" ? <Link className="cta" to="/check">Check my dates</Link> : null}
+            {path === "/" ? <Link className={barButton ? "cta bar-button in" : "cta bar-button"} to="/check">Check my dates</Link> : null}
           </nav>
         </div>
       </header>

@@ -46,6 +46,9 @@
   .brand { font-weight: 800; font-size: 18px; font-stretch: 112%; color: var(--caution); text-decoration: none; }
   .topbar nav { display: flex; align-items: center; gap: 22px; }
   .topbar .cta { white-space: nowrap; }
+  /* Landing page only: slides in once the hero's own button has scrolled away */
+  .bar-button { visibility: hidden; opacity: 0; translate: 0 -6px; transition: opacity 0.25s, translate 0.25s var(--ease), visibility 0s 0.25s, background 0.15s, scale 0.1s; }
+  .bar-button.in { visibility: visible; opacity: 1; translate: none; transition: opacity 0.25s, translate 0.25s var(--ease), visibility 0s, background 0.15s, scale 0.1s; }
 
   /* ---------- Hero: a plywood fence with a forecast posted on it ---------- */
   .hero { margin: 4px 12px 0; border-radius: var(--r-panel); overflow: hidden; background: repeating-linear-gradient(90deg, var(--fence) 0 118px, var(--seam) 118px 120px); }
@@ -112,12 +115,25 @@
   .section-title { font-size: clamp(34px, 4.6vw, 48px); line-height: 1; font-weight: 800; font-stretch: 70%; }
   .section-intro { max-width: 60ch; margin-top: 10px; color: var(--soft); font-size: 17px; }
 
-  /* ---------- How it works ---------- */
-  .how { padding: 80px 0 72px; scroll-margin-top: 64px; }
-  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 28px 0 0; padding: 0; list-style: none; counter-reset: step; }
-  .steps li { counter-increment: step; padding: 26px; border-radius: 24px; background: var(--fence); color: var(--soft); }
-  .steps li::before { content: counter(step); display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 18px; border-radius: 50%; background: var(--caution); color: var(--ink); font-weight: 800; }
-  .steps strong { display: block; margin-bottom: 6px; color: var(--paper); font-size: 19px; }
+  /* ---------- How it works: a route that lights up stop by stop, like the forecast bar filling ---------- */
+  .how { padding: 80px 0 110px; scroll-margin-top: 64px; }
+  .route { --stop: 44px; --gap: 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); margin: 40px 0 0; padding: 0; list-style: none; counter-reset: stop; }
+  .route li { position: relative; counter-increment: stop; padding-top: calc(var(--stop) + 22px); color: var(--soft); opacity: 0.35; transition: opacity 0.4s; }
+  .route strong { display: block; margin-bottom: 4px; color: var(--paper); font-size: 20px; }
+  .route li::before { content: counter(stop); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: var(--stop); height: var(--stop); border-radius: 50%; background: var(--fence-soft); color: var(--dim); font-weight: 800; font-size: 17px; transition: background 0.3s, color 0.3s; }
+  .route li:not(:last-child)::after { content: ""; position: absolute; top: calc(var(--stop) / 2 - 3px); left: calc(var(--stop) + 8px); width: calc(100% + var(--gap) - var(--stop) - 16px); height: 6px; border-radius: 999px; background: linear-gradient(var(--caution), var(--caution)) no-repeat left / 0% 100%, var(--fence-soft); transition: background-size 0.6s var(--ease); }
+  .route.go li { opacity: 1; }
+  .route.go li::before { background: var(--caution); color: var(--ink); }
+  .route.go li:not(:last-child)::after { background-size: 100% 100%; }
+  .route.go li:nth-child(1)::after { transition-delay: 0.2s; }
+  .route.go li:nth-child(2), .route.go li:nth-child(2)::before { transition-delay: 0.75s; }
+  .route.go li:nth-child(2)::after { transition-delay: 0.95s; }
+  .route.go li:nth-child(3), .route.go li:nth-child(3)::before { transition-delay: 1.5s; }
+  @media (max-width: 700px) {
+    .route { --gap: 30px; grid-template-columns: 1fr; }
+    .route li { min-height: var(--stop); padding: 9px 0 0 calc(var(--stop) + 18px); }
+    .route li:not(:last-child)::after { top: calc(var(--stop) + 8px); left: calc(var(--stop) / 2 - 3px); width: 6px; height: calc(100% + var(--gap) - var(--stop) - 16px); background: linear-gradient(var(--caution), var(--caution)) no-repeat top / 100% 0%, var(--fence-soft); }
+  }
 
   /* ---------- The tool ---------- */
   .tool { padding: 8px 0 80px; scroll-margin-top: 64px; }
@@ -248,7 +264,6 @@
   @media (max-width: 900px) {
     .hero .wrap, .layout { grid-template-columns: 1fr; }
     .hero .wrap { gap: 40px; padding-top: 48px; padding-bottom: 56px; }
-    .steps { grid-template-columns: 1fr; }
     .result { position: static; }
     .posted { rotate: none; }
   }
@@ -269,9 +284,7 @@
   .nav-link { color: var(--soft); text-decoration: none; font-weight: 600; font-size: 15px; white-space: nowrap; }
   .nav-link.here { color: var(--paper); text-decoration: underline; text-decoration-color: var(--caution); text-decoration-thickness: 2px; text-underline-offset: 6px; }
   @media (hover: hover) { .nav-link:hover { color: var(--paper); } }
-  .hero-note { margin-top: 18px; font-size: 15px; color: var(--soft); }
-  .hero-note a, .section-intro a { color: var(--caution); font-weight: 600; text-underline-offset: 3px; }
-  .how-cta { margin-top: 28px; }
+  .section-intro a { color: var(--caution); font-weight: 600; text-underline-offset: 3px; }
   .page-top { padding: 44px 0 72px; min-height: 70vh; }
   .page-top h1.section-title { font-size: clamp(34px, 4.6vw, 48px); letter-spacing: 0; }
   .text-button.light { color: var(--caution); padding: 0; }

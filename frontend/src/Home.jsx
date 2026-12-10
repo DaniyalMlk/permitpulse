@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ForecastView } from "./ForecastView.jsx";
 import { Link } from "./router.jsx";
 
@@ -18,6 +19,28 @@ function ExampleCard({ demo }) {
   );
 }
 
+/* The three steps as a route: it lights up stop by stop the first time it scrolls into view */
+function Route() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const node = ref.current;
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      node.classList.add("go");
+      watch.disconnect();
+    }, { threshold: 0.5 });
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  return (
+    <ol className="route" ref={ref}>
+      <li><strong>Tell us the job</strong>Your dates, then a few taps about the work.</li>
+      <li><strong>See the approval date</strong>Based on 533,354 past NYC filings.</li>
+      <li><strong>Book or wait</strong>We tell you if your crew can start on time.</li>
+    </ol>
+  );
+}
+
 export function Home({ demo }) {
   return (
     <>
@@ -30,7 +53,6 @@ export function Home({ demo }) {
               <Link className="cta big" to="/check">Check my dates</Link>
               <a className="link" href="#how">How it works</a>
             </div>
-            <p className="hero-note">Free. No account needed.</p>
           </div>
           <ExampleCard demo={demo} />
         </div>
@@ -39,12 +61,7 @@ export function Home({ demo }) {
       <section className="how" id="how">
         <div className="wrap">
           <h2 className="section-title">How it works</h2>
-          <ol className="steps">
-            <li><strong>Answer four short steps</strong>Your dates and a few things about the job.</li>
-            <li><strong>Get a date</strong>When your permit will likely be approved, based on 533,354 past NYC filings.</li>
-            <li><strong>Book or wait</strong>We tell you if your crew can start on the day you want.</li>
-          </ol>
-          <Link className="cta big how-cta" to="/check">Check my dates</Link>
+          <Route />
         </div>
       </section>
     </>
