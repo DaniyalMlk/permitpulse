@@ -31,8 +31,6 @@ export function App() {
   const [result, setResult] = useState(null);
   const [openProject, setOpenProject] = useState(null);
   const [demo, setDemo] = useState(null);
-  const [rows, setRows] = useState([]);
-  const [sampleNote, setSampleNote] = useState("");
   const [welcome, setWelcome] = useState(false);
   const [focusDefaults, setFocusDefaults] = useState(0);
   const latest = useRef(0);
@@ -84,15 +82,6 @@ export function App() {
       const start = isoDate(60);
       const [ok, demoResult] = await forecast(filing, start, demoInputs);
       if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: demoResult, inputs: demoInputs }), motion ? 700 : 0);
-      try {
-        const sample = await (await fetch("/api/sample")).json();
-        if (!cancel) {
-          setRows(sample);
-          if (!sample.length) setSampleNote("No database connected.");
-        }
-      } catch {
-        if (!cancel) setSampleNote("No database connected.");
-      }
     })();
     return () => { cancel = true; };
   }, []);
@@ -178,7 +167,7 @@ export function App() {
         </div>
       </header>
       <main>
-        {path === "/" ? <Home demo={demo} rows={rows} sampleNote={sampleNote} user={user} /> : null}
+        {path === "/" ? <Home demo={demo} /> : null}
         {path === "/check" ? (
           <Check
             model={model}

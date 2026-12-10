@@ -21,12 +21,12 @@ export function SignIn({ user }) {
           ) : (
             <>
               <h1>Sign in to save your jobs</h1>
-              <p>Keep every job you check, open it again later, and see when its forecast changes.</p>
+              <p>Come back to your jobs anytime and see if a forecast changes.</p>
               {failed ? <p className="error" role="alert">Sign-in didn't finish. Try again.</p> : null}
               <a className="cta big" href={`/api/auth/google?next=${next}`}>
                 Continue with Google
               </a>
-              <p className="sheet-note">We keep your name and email only to link your saved jobs to you.</p>
+              <p className="sheet-note">We keep only your name and email.</p>
               <p className="signin-skip"><Link to="/check">Check dates without an account</Link></p>
             </>
           )}

@@ -18,7 +18,7 @@ function ProjectCard({ project, onOpen, onDelete }) {
             <span className={"chip " + now.decision}>{now.decision === "book" ? "Book the crew" : "Don't book yet"}</span>
             {change ? (
               <p className={"changed " + (change > 0 ? "up" : "down")}>
-                {change > 0 ? `${dayCount(change)} longer` : `${dayCount(-change)} shorter`} than when you saved it ({dayCount(project.saved_days)}).
+                {change > 0 ? `${dayCount(change)} longer` : `${dayCount(-change)} shorter`} than when you saved it.
               </p>
             ) : null}
           </>
@@ -81,7 +81,7 @@ export function Projects({ model, user, preferences, onPreferences, onOpen, onNe
         <div className="page-head">
           <div>
             <h1 className="section-title">My projects</h1>
-            <p className="section-intro">Signed in as {user.name}. Forecasts here are today's, so you see when one changes.</p>
+            <p className="section-intro">Signed in as {user.name}.</p>
           </div>
           <div className="page-head-actions">
             <button className="cta big" type="button" onClick={onNewJob}>Check a new job</button>
@@ -94,7 +94,7 @@ export function Projects({ model, user, preferences, onPreferences, onOpen, onNe
         {projects && !projects.length ? (
           <div className="card empty-projects">
             <h3>No saved jobs yet</h3>
-            <p>Check a job's dates, then use <strong>Save this job</strong> under the forecast.</p>
+            <p>Check a job, then save it under the forecast.</p>
             <button className="cta" type="button" onClick={onNewJob}>Check a job</button>
           </div>
         ) : null}
@@ -106,7 +106,7 @@ export function Projects({ model, user, preferences, onPreferences, onOpen, onNe
 
         <details className="card defaults" id="defaults">
           <summary>
-            <span><strong>Your usual answers</strong><span className="sheet-note">Every new job starts from these. Dates aren't included.</span></span>
+            <span><strong>Your usual answers</strong><span className="sheet-note">New jobs start from these.</span></span>
           </summary>
           <DefaultsForm model={model} preferences={preferences} onSaved={onPreferences} />
         </details>

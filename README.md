@@ -2,7 +2,7 @@
 
 TECH-UB 24 Fall 2026 team project: Daniyal Malik, Walter Kusuma, Allan You, Justin Sun, Jiayi "Kalem" Xu.
 
-A Flask backend and a React site with four pages: `/` (what PermitPulse does, with a live example and a sample of NYC permit filings from our Postgres database), `/check` (the form and the forecast), `/sign-in` (Google) and `/projects` (saved jobs with today's forecast, flagged when it changed since saving, and your usual answers). Fill in a filing and the day you want work to start, press **Check my dates**, and it shows the predicted days to approval, the likely range, the chance the permit is ready by your start day, what moves the forecast, and whether to book your crew for that day. Signed-in users can save projects and default answers.
+A Flask backend and a React site with four pages: `/` (what PermitPulse does, with a live example), `/check` (four short steps, then the forecast), `/sign-in` (Google) and `/projects` (saved jobs with today's forecast, flagged when it changed since saving, and your usual answers). Fill in a filing and the day you want work to start, and it shows whether to book your crew for that day, the predicted days to approval, the likely range, the chance the permit is ready in time, and (one click away) what moves the forecast. Signed-in users can save projects and default answers.
 
 All modeling code (data, fitting, evaluation) lives in the model repo, [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model). This app holds only the fitted model and the decision rule.
 
@@ -10,7 +10,7 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 
 | File | What it does |
 |---|---|
-| `main.py` | Flask backend: serves the built page, reads the database sample, sign-in, saved projects, and the `/api/forecast` endpoint |
+| `main.py` | Flask backend: serves the built page, sign-in, saved projects, and the `/api/forecast` endpoint |
 | `permit_model.py` | Applies the fitted v2 model: turns the answers into model inputs, reads off the forecast, range and drivers, and the decision rule. No fitting |
 | `model_v2/` | The fitted v2 files, copied from the model repo (`train_v2.py`): four LightGBM models, the job-description model, and the input list |
 | `frontend/` | The React page (Vite). `npm run build` writes `frontend/dist`, which Flask serves |
@@ -51,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Open the Vite address, http://127.0.0.1:5173. The page talks to Flask through `/api`, which Vite forwards to http://127.0.0.1:5000. The forecast works without a database. To show the database sample, set `DATABASE_URL` to a Postgres connection string first.
+Open the Vite address, http://127.0.0.1:5173. The page talks to Flask through `/api`, which Vite forwards to http://127.0.0.1:5000. The forecast works without a database. To try sign-in and saved projects, set `DATABASE_URL` to a Postgres connection string first.
 
 `npm run build` writes `frontend/dist`. Flask serves that build at http://127.0.0.1:5000, which is what the Docker image does.
 

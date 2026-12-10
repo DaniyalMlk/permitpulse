@@ -7,10 +7,10 @@ import { Link, navigate } from "./router.jsx";
 
 /* The four stages of a first check. After the first forecast, all of them sit on one page. */
 const STAGES = [
-  { title: "Dates", note: "When you file with DOB, and when you'd like work to start." },
-  { title: "The job", note: "What the work is and who checks the plans. The most common answers are already picked." },
-  { title: "Size", note: "Rough numbers are fine." },
-  { title: "Anything else?", note: "Tick what applies, or leave them all empty." },
+  { title: "Dates" },
+  { title: "The job" },
+  { title: "Size" },
+  { title: "Anything else?" },
 ];
 
 function DateFields({ filingDate, startDate, onFilingDate, onStartDate }) {
@@ -91,7 +91,6 @@ function Guided(props) {
       <p className="stage-count">Step {stage + 1} of {STAGES.length}</p>
       <div key={stage} className={"stage " + (direction > 0 ? "from-right" : "from-left")}>
         <h2 ref={headingRef} tabIndex={-1}>{STAGES[stage].title}</h2>
-        <p className="stage-note">{STAGES[stage].note}</p>
         <StageQuestions stage={stage} props={props} />
       </div>
       <p className="error" role="alert">{problem || error}</p>
@@ -125,7 +124,7 @@ function SaveBar({ user, openProject, draft, onSaved }) {
   if (!user) {
     return (
       <div className="savebar">
-        <p><strong>Want to come back to this job?</strong> Sign in and we keep it, with today's forecast.</p>
+        <p><strong>Want to keep this job?</strong></p>
         <button className="cta" type="button" onClick={() => { saveDraft(draft()); navigate("/sign-in?next=/check"); }}>Sign in to save it</button>
       </div>
     );
@@ -204,9 +203,9 @@ export function Check(props) {
         <h1 className="section-title">Check your dates</h1>
         <p className="section-intro">
           {openProject
-            ? <>Editing <strong>{openProject.name}</strong>. Press <strong>Save changes</strong> under the forecast to keep what you change. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>
+            ? <>Editing <strong>{openProject.name}</strong>. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>
             : guided
-              ? "Four short steps. Each question starts on the most common answer, so change only what's different about your job."
+              ? "Four short steps. Most answers are already filled in."
               : <>Change any answer and the forecast updates. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>}
         </p>
         {guided ? <Guided {...props} /> : <Full {...props} />}

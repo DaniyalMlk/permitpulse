@@ -1,6 +1,6 @@
 """PermitPulse app: a Flask API and a React page.
 
-The page shows a sample from the database, and forecasts a permit's approval date with the fitted
+The page forecasts a permit's approval date with the fitted
 v2 LightGBM models in model_v2/ (fitted in the permitpulse-model repo, applied in permit_model.py).
 Signed-in users can save projects and default answers. The forecast works without an account.
 
@@ -188,20 +188,6 @@ def font_file(name):
     built = DIST / "static" / name
     folder = DIST / "static" if built.is_file() else HERE / "static"
     return send_from_directory(folder, name)
-
-
-@app.get("/api/sample")
-def sample():
-    if not DATABASE_URL:
-        return jsonify([])
-    try:
-        with connect() as conn:
-            rows = conn.execute(
-                "select job_filing_number, job_type, days_to_permit from filings order by filing_date limit 3"
-            ).fetchall()
-    except (psycopg.Error, RuntimeError, OSError):
-        return jsonify([])
-    return jsonify([{"job_filing_number": r[0], "job_type": r[1], "days_to_permit": r[2]} for r in rows])
 
 
 @app.get("/api/model")

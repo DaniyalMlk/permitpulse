@@ -25,12 +25,7 @@ export function Welcome({ user, onClose, onDefaults }) {
   const first = (user?.name || "").split(" ")[0];
   return (
     <Sheet title={first ? `Welcome, ${first}` : "Welcome"} onClose={onClose}>
-      <p className="sheet-note">Three things you can do now that you're signed in:</p>
-      <ol className="welcome-steps">
-        <li><strong>Set your usual answers.</strong> Owner, borough, building code: whatever's normal for your jobs. Every new job starts from them.</li>
-        <li><strong>Check a job.</strong> Change only what's different about it, and see when the permit should come through.</li>
-        <li><strong>Save it.</strong> Your jobs stay in My projects, and we show you when a forecast changes.</li>
-      </ol>
+      <p className="sheet-note">Jobs you save now go to My projects. Set your usual answers once, and every new job starts from them.</p>
       <div className="sheet-actions">
         <button className="cta big" type="button" onClick={onClose}>Got it</button>
         <button className="text-button" type="button" onClick={onDefaults}>Set my usual answers</button>

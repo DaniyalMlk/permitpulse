@@ -46,7 +46,7 @@ function driverText(name, inputs) {
 
 function chanceText(chance) {
   if (chance <= 0.1) return "Less than a 10% chance";
-  if (chance >= 0.9) return "More than a 90% chance";
+  if (chance >= 0.9) return "Over a 90% chance";
   const percent = Math.round(chance * 20) * 5;
   return `About ${percent >= 80 ? "an" : "a"} ${percent}% chance`;
 }
@@ -125,16 +125,14 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
       <p className="kicker">Permit likely approved in</p>
       <p className="days" ref={daysRef}>{demo ? <>0<small>days</small></> : null}</p>
       <p className="approval">around <strong>{longDate(result.approval_date)}</strong></p>
-      <p className="range">8 in 10 similar filings took <strong>{result.low_days} to {result.high_days} days</strong>.</p>
+      <p className="range">Likely between <strong>{result.low_days} and {result.high_days} days</strong></p>
       <div className={"decision " + result.decision} ref={decisionRef}>
         <span className="icon">{ICONS[result.decision]}</span>
         <div>
           {book ? `Book your crew for ${longDate(start)}.` : "Don't book your crew yet."}
           <span>
-            {book
-              ? (spare === 0 ? "The permit should be approved that same day." : `The permit should be approved about ${dayCount(spare)} before that.`)
-              : `The permit likely comes ${dayCount(-spare)} after your start day. Plan to start on or after ${longDate(result.approval_date)}.`}
-            {" "}{chanceText(result.chance_ready)} it's approved by your start day.
+            {book ? "" : `Plan to start on or after ${longDate(result.approval_date)}. `}
+            {chanceText(result.chance_ready)} the permit is ready in time.
           </span>
         </div>
       </div>
@@ -145,15 +143,15 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
         <div className="gap" ref={gapRef} />
         <div className="pin" ref={pinRef} />
       </div>
-      <p className="filed">Filed {shortDate(filing)}. The shaded stretch is the likely range.</p>
+      <p className="filed">Filed {shortDate(filing)}</p>
       <ul className="key">
         <li><i className="sw-pin" />Day work starts<b>{shortDate(start)}</b></li>
         <li hidden={spare >= 0}><i className="sw-gap" />A booked crew would sit idle<b>{dayCount(Math.max(0, -spare))}</b></li>
       </ul>
       {demo || !result.drivers?.length ? null : (
-        <div className="drivers">
-          <h4>What moves your forecast</h4>
-          <p>Compared with a typical filing ({dayCount(result.typical_days)})</p>
+        <details className="drivers">
+          <summary>Why {dayCount(result.days)}?</summary>
+          <p>A typical filing takes {dayCount(result.typical_days)}. Your answers change that:</p>
           <ul>
             {result.drivers.map((driver) => (
               <li key={driver.name}>
@@ -162,12 +160,12 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
       {demo ? null : (
         <>
           <p className="live">Change any answer and this updates.</p>
-          <p className="fine">This is an estimate, not a promise. On filings it had never seen, it was off by about 81 days on average.</p>
+          <p className="fine">An estimate, not a promise.</p>
         </>
       )}
     </div>
