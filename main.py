@@ -1,14 +1,13 @@
 """PermitPulse app: a Flask API and a React page.
 
-The page shows a sample from the database, and forecasts a permit's approval date with
-the fitted v1 regression in model.json (fitted in the permitpulse-model repo).
+The page shows a sample from the database, and forecasts a permit's approval date with the fitted
+v2 LightGBM models in model_v2/ (fitted in the permitpulse-model repo, applied in permit_model.py).
 Signed-in users can save projects and default answers. The forecast works without an account.
 
 Run locally: python main.py, and in another terminal: cd frontend && npm install && npm run dev
 Then open the Vite address (http://127.0.0.1:5173). Vite proxies /api to this app.
 """
 import json
-import math
 import os
 import secrets
 import urllib.error
@@ -22,6 +21,9 @@ import psycopg
 from flask import Flask, jsonify, redirect, request, send_file, send_from_directory, session
 from psycopg.types.json import Json
 from werkzeug.middleware.proxy_fix import ProxyFix
+
+import permit_model
+from permit_model import clean_inputs, default_inputs
 
 HERE = Path(__file__).parent
 DIST = HERE / "frontend" / "dist"
@@ -42,7 +44,6 @@ def load_env():
 
 load_env()
 DATABASE_URL = os.environ.get("DATABASE_URL")
-MODEL = json.loads((HERE / "model.json").read_text(encoding="utf-8"))
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
@@ -57,60 +58,6 @@ app.config.update(
 @app.before_request
 def session_cookie_flags():
     app.config["SESSION_COOKIE_SECURE"] = request.is_secure
-
-
-def clean_inputs(inputs):
-    """Check the calculator answers and return them in model order."""
-    if not isinstance(inputs, dict):
-        raise ValueError("Check the form and try again.")
-    cleaned = {}
-    for x in MODEL["inputs"]:
-        value = inputs.get(x["name"])
-        if x["type"] == "category":
-            if value != x["reference"] and value not in x["effects"]:
-                raise ValueError(f"Choose a {x['label'].lower()}.")
-            cleaned[x["name"]] = value
-        elif x["type"] == "yes/no":
-            if not isinstance(value, bool):
-                raise ValueError(f"Answer yes or no: {x['label']}.")
-            cleaned[x["name"]] = value
-        else:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= x["max"]:
-                raise ValueError(f"Enter a number from 0 to {x['max']:,} for {x['label'].lower()}.")
-            cleaned[x["name"]] = value
-    return cleaned
-
-
-def default_inputs():
-    inputs = {}
-    for x in MODEL["inputs"]:
-        if x["type"] == "category":
-            inputs[x["name"]] = x["reference"]
-        elif x["type"] == "yes/no":
-            inputs[x["name"]] = False
-        else:
-            inputs[x["name"]] = 1500 if x.get("log") else 0
-    return inputs
-
-
-def predict_days(inputs):
-    """The v1 regression: intercept + the effect of each input, in calendar days."""
-    cleaned = clean_inputs(inputs)
-    days = MODEL["intercept"]
-    for x in MODEL["inputs"]:
-        value = cleaned[x["name"]]
-        if x["type"] == "category":
-            days += x["effects"].get(value, 0.0)  # the most common level is the reference: 0 days
-        elif x["type"] == "yes/no":
-            days += x["coefficient"] if value else 0.0
-        else:
-            days += x["coefficient"] * (math.log1p(value) if x.get("log") else value)
-    return max(0, round(days))  # a straight line can dip below zero; a permit can't
-
-
-def decide(approval_date, start_date):
-    """Decision rule: book the crew only if the permit should be approved by the day work starts."""
-    return "book" if approval_date <= start_date else "wait"
 
 
 def error_message(error):
@@ -243,7 +190,7 @@ def sample():
 
 @app.get("/api/model")
 def model():
-    return jsonify(MODEL)
+    return jsonify({"name": permit_model.SPEC["name"], "inputs": permit_model.INPUTS})
 
 
 @app.post("/api/forecast")
@@ -252,15 +199,10 @@ def forecast():
     try:
         filing_date = date.fromisoformat(body.get("filing_date", ""))
         start_date = date.fromisoformat(body.get("start_date", ""))
-        days = predict_days(body.get("inputs") or {})
-        approval_date = filing_date + timedelta(days=days)
+        result = permit_model.forecast(body.get("inputs") or {}, filing_date, start_date)
     except (ValueError, TypeError, AttributeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
-    return jsonify({
-        "days": days,
-        "approval_date": approval_date.isoformat(),
-        "decision": decide(approval_date, start_date),
-    })
+    return jsonify(result)
 
 
 @app.get("/api/auth/google")

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GearButton, GearPanel, ProjectsPanel } from "./Account.jsx";
 import { ForecastView } from "./ForecastView.jsx";
-import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate } from "./dates.js";
 
@@ -44,19 +44,22 @@ export function App() {
           setUser(await me.json());
           const pref = await (await fetch("/api/preferences")).json();
           if (!cancel && pref.inputs) {
-            setPreferences(pref.inputs);
-            setValues(pref.inputs);
-            setGearValues(pref.inputs);
+            const withDefaults = { ...starting, ...pref.inputs };
+            setPreferences(withDefaults);
+            setValues(withDefaults);
+            setGearValues(withDefaults);
           }
         }
       } catch { /* the forecast still works without an account */ }
       const demoInputs = initialValues(loaded);
       demoInputs["Filing Review Type"] = "Standard Plan Examination";
       demoInputs["Job Type"] = "New Building";
+      demoInputs["Estimated Cost"] = 2500000;
+      demoInputs["log Floor Area"] = 12000;
       const filing = isoDate(0);
       const start = isoDate(60);
       const [ok, forecastResult] = await forecast(filing, start, demoInputs);
-      if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: forecastResult }), motion ? 700 : 0);
+      if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: forecastResult, inputs: demoInputs }), motion ? 700 : 0);
       try {
         const sample = await (await fetch("/api/sample")).json();
         if (!cancel) {
@@ -85,11 +88,12 @@ export function App() {
 
   async function update(nextValues = values, filing = filingDate, start = startDate) {
     const mine = ++latest.current;
-    const [ok, forecastResult] = await forecast(filing, start, inputsFor(nextValues));
+    const inputs = inputsFor(nextValues);
+    const [ok, forecastResult] = await forecast(filing, start, inputs);
     if (mine !== latest.current) return false;
     setError(ok ? "" : forecastResult.error || "Check the form and try again.");
     if (!ok) return false;
-    setResult({ filing, start, result: forecastResult });
+    setResult({ filing, start, result: forecastResult, inputs });
     return true;
   }
 
@@ -137,7 +141,7 @@ export function App() {
     setProjectName(project.name);
     setFilingDate(project.filing_date);
     setStartDate(project.start_date);
-    setValues({ ...project.inputs });
+    setValues({ ...initialValues(model), ...project.inputs });
     setAccountError("");
     setAccountNote("");
   }
@@ -218,8 +222,8 @@ export function App() {
             </div>
             <div className="posted" aria-live="polite">
               <span className="sticker">Example</span>
-              <p className="about">A new building, plans checked by a city examiner, filed today. Work is planned 60 days from now.</p>
-              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} /> : (
+              <p className="about">A $2.5 million new building, plans checked by a city examiner, filed today. Work is planned 60 days from now.</p>
+              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} inputs={demo.inputs} /> : (
                 <div className="fc" id="demo_fc">
                   <p className="kicker">Permit likely approved in</p>
                   <p className="days">0<small>days</small></p>
@@ -242,8 +246,8 @@ export function App() {
           <div className="wrap">
             <h2 className="section-title">How it works</h2>
             <ol className="steps">
-              <li><strong>Answer a few questions</strong>What kind of job it is, who checks the plans, and how big it is. The most common answers are already picked.</li>
-              <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026.</li>
+              <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
+              <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described.</li>
               <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start instead.</li>
             </ol>
           </div>
@@ -272,7 +276,12 @@ export function App() {
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
-                  <div id="job">{model && values ? <JobQuestions model={model} values={values} onChange={change} /> : null}</div>
+                  <div id="job">{model && values ? (
+                    <>
+                      <DescriptionQuestion model={model} values={values} onChange={change} />
+                      <JobQuestions model={model} values={values} onChange={change} />
+                    </>
+                  ) : null}</div>
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">3</span><h3>Size</h3></div>
@@ -292,7 +301,7 @@ export function App() {
               <section className="card result" aria-live="polite" ref={resultRef}>
                 <h3>Your forecast</h3>
                 {result ? (
-                  <ForecastView filing={result.filing} start={result.start} result={result.result} />
+                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} />
                 ) : (
                   <div className="empty" id="waiting">
                     <p className="days">?<small>days</small></p>
@@ -313,15 +322,19 @@ export function App() {
                 <p>Every forecast comes from <strong>533,354 NYC Department of Buildings job filings</strong> from 2019 to 2026. The model learned from 70% of them. We kept the other 30% aside to test it.</p>
                 <div className="compare">
                   <div>
-                    <div className="label">Our forecast<b>off by 97 days</b></div>
-                    <div className="meter"><i className="ours" style={{ width: "80.9%" }} /></div>
+                    <div className="label">Our forecast<b>off by 81 days</b></div>
+                    <div className="meter"><i className="ours" style={{ width: "67.1%" }} /></div>
+                  </div>
+                  <div>
+                    <div className="label">Our first model (v1)<b>off by 97 days</b></div>
+                    <div className="meter"><i className="plain" style={{ width: "80.9%" }} /></div>
                   </div>
                   <div>
                     <div className="label">Guessing 103 days for every job<b>off by 120 days</b></div>
                     <div className="meter"><i className="plain" style={{ width: "100%" }} /></div>
                   </div>
                 </div>
-                <p>Average miss on the 160,006 test filings. Shorter is better.</p>
+                <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
               </div>
               <div className="sample">
                 <table>

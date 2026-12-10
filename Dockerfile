@@ -7,9 +7,12 @@ RUN npm run build
 
 FROM python:3.12-slim
 WORKDIR /app
+# LightGBM needs the OpenMP runtime
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py model.json hello.py ./
+COPY main.py permit_model.py hello.py ./
+COPY model_v2 ./model_v2
 COPY db ./db
 COPY static ./static
 COPY --from=frontend /src/dist ./frontend/dist

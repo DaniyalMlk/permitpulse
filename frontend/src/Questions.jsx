@@ -123,9 +123,9 @@ function Dropdown({ name, options, value, onChange }) {
 
 function categoryOptions(input) {
   const order = OPTION_ORDER[input.name];
-  const options = [input.reference, ...Object.keys(input.effects)];
-  if (order) return options.sort((a, b) => rank(order, a) - rank(order, b));
-  return [input.reference, ...Object.keys(input.effects).sort((a, b) => optionText(input.name, a)[0].localeCompare(optionText(input.name, b)[0]))];
+  const others = input.options.filter((option) => option !== input.reference);
+  if (order) return [...input.options].sort((a, b) => rank(order, a) - rank(order, b));
+  return [input.reference, ...others.sort((a, b) => optionText(input.name, a)[0].localeCompare(optionText(input.name, b)[0]))];
 }
 
 export function JobQuestions({ model, values, onChange }) {
@@ -166,10 +166,10 @@ export function SizeQuestions({ model, values, onChange }) {
   return model.inputs.filter((input) => input.type === "number").map((input) => {
     const id = "n-" + input.name.replace(/\W/g, "");
     const set = (delta) => onChange(input.name, Math.max(0, Math.min(input.max, Math.round(Number(values[input.name]) || 0) + delta)));
-    const control = input.log ? (
-      <div className="unit narrow control">
+    const control = input.unit ? (
+      <div className={input.unit === "$" ? "unit prefix narrow control" : "unit narrow control"}>
         <input id={id} type="number" min={0} max={input.max} value={values[input.name]} inputMode="numeric" required onChange={(event) => onChange(input.name, event.target.value === "" ? "" : Number(event.target.value))} />
-        <span aria-hidden="true">sq ft</span>
+        <span aria-hidden="true">{input.unit}</span>
       </div>
     ) : (
       <div className="stepper narrow control">
@@ -204,5 +204,26 @@ export function ExtraQuestions({ model, values, onChange }) {
         })}
       </div>
     </Question>
+  );
+}
+
+export function DescriptionQuestion({ model, values, onChange }) {
+  const input = model.inputs.find((x) => x.type === "text");
+  if (!input) return null;
+  const info = PLAIN[input.name] || {};
+  return (
+    <div className="q">
+      <label className="q-label" htmlFor="job_description">{info.question || input.label}</label>
+      {info.hint ? <span className="q-hint">{info.hint}</span> : null}
+      <textarea
+        id="job_description"
+        className="control"
+        rows={3}
+        maxLength={input.max}
+        placeholder={info.placeholder}
+        value={values[input.name] ?? ""}
+        onChange={(event) => onChange(input.name, event.target.value)}
+      />
+    </div>
   );
 }
