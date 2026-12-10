@@ -14,7 +14,7 @@ export function initialValues(model) {
   for (const x of model.inputs) {
     if (x.type === "category") values[x.name] = x.reference;
     else if (x.type === "yes/no") values[x.name] = false;
-    else values[x.name] = x.log ? 1500 : 0;
+    else values[x.name] = x.default ?? (x.type === "text" ? "" : 0);
   }
   return values;
 }

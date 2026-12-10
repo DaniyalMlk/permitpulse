@@ -38,7 +38,14 @@ export const PLAIN = {
     hint: "Not sure? Keep 2022, the current code.",
     options: { "Prior to 1968": "Before 1968" },
   },
+  "Borough": { question: "Which borough is the building in?" },
+  "Job Description": {
+    question: "Describe the work",
+    hint: "One or two sentences, like the description on your DOB filing. Optional, but it makes the forecast sharper.",
+    placeholder: "e.g. Interior renovation of a 2-bedroom apartment, new kitchen and bathroom, no change in use",
+  },
   "log Floor Area": { question: "How much floor area does the work cover?", hint: "In square feet. A rough number is fine." },
+  "Estimated Cost": { question: "What will the job cost?", hint: "Your best estimate, like the job cost on your DOB filing." },
   "Special Inspection Count": { question: "How many special inspections do the plans list?", hint: "Checks such as concrete or structural steel. Not sure? Leave it at 0." },
   extras: { question: "Does the job include any of these?", hint: "Pick any that apply, or none." },
   "In Compliance with NYCECC": ["Meets the NYC Energy Code", "The plans say they comply"],
@@ -47,10 +54,11 @@ export const PLAIN = {
   "Shed": ["Sidewalk shed", "A covered walkway over the sidewalk"],
 };
 
-export const QUESTION_ORDER = ["Job Type", "Filing Review Type", "Owner Type", "Review Building Code"];
+export const QUESTION_ORDER = ["Job Type", "Filing Review Type", "Borough", "Owner Type", "Review Building Code"];
 export const OPTION_ORDER = {
   "Job Type": ["Alteration", "Alteration CO", "New Building", "ALT-CO - New Building with Existing Elements to Remain", "Full Demolition"],
   "Review Building Code": ["2022", "2014", "2008", "1968", "Prior to 1968"],
+  "Borough": ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"],
 };
 
 export const motion = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
