@@ -53,20 +53,30 @@
   @starting-style { .bar-button { opacity: 0; translate: 0 -6px; } }
 
   /* ---------- Hero: a plywood fence with a forecast posted on it ---------- */
-  /* Night sky, the skyline behind the fence, and the forecast posted on the fence */
-  .hero { position: relative; isolation: isolate; margin: 0 12px; border-radius: var(--r-panel); overflow: hidden; background: linear-gradient(180deg, #0d2016 0%, #15301f 70%, #1a3a27 100%); }
-  .skyline { position: absolute; inset: 0 0 96px; z-index: -2; width: 100%; height: calc(100% - 96px); -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35), #000 55%); mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.35), #000 55%); }
-  .hero::after { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 108px; border-top: 3px solid #2b5039; background: repeating-linear-gradient(90deg, var(--fence) 0 118px, var(--seam) 118px 120px); }
+  /* The hero is the fence: painted plywood sheets with grain, a sprayed stencil, and the forecast pasted on */
+  .hero { position: relative; isolation: isolate; margin: 0 12px; border-radius: var(--r-panel); overflow: hidden;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 298px, rgba(5, 20, 12, 0.5) 298px 300px, rgba(243, 244, 238, 0.05) 300px 301px, transparent 301px 300px),
+      linear-gradient(180deg, rgba(243, 244, 238, 0.035), rgba(4, 16, 9, 0.22)),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.011' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.02  0 0 0 0 0.09  0 0 0 0 0.05  0 0 0 0.9 -0.32'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.95  0 0 0 0 0.96  0 0 0 0 0.92  0 0 0 0.35 -0.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"),
+      repeating-linear-gradient(90deg, rgba(243, 244, 238, 0.018) 0 300px, rgba(4, 16, 9, 0.05) 300px 600px, transparent 600px 900px),
+      var(--fence); }
+  .stencil { position: absolute; z-index: -1; left: 2.5%; bottom: -0.16em; margin: 0; font-size: clamp(110px, 15vw, 224px); line-height: 1; font-weight: 800; font-stretch: 100%; letter-spacing: 0.015em; text-transform: uppercase; white-space: nowrap; color: rgba(243, 244, 238, 0.085); text-shadow: 0 0 0.05em rgba(243, 244, 238, 0.06); pointer-events: none; user-select: none; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 3.2 -0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 3.2 -0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }
   .hero .wrap { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 56px; align-items: center; min-height: 720px; padding-top: 64px; padding-bottom: 56px; }
   .hero .wrap > div:first-child { align-self: start; padding-top: 36px; }
-  .hero .posted { align-self: end; }
+  .hero .posted { align-self: end; min-height: 540px; }
   h1 { font-size: clamp(46px, 7.2vw, 94px); line-height: 0.92; font-weight: 800; font-stretch: 66%; letter-spacing: -0.01em; }
   h1 span { display: block; }
   .lead { max-width: 44ch; margin: 24px 0 30px; font-size: 18px; color: var(--soft); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
   .actions .link { color: var(--soft); font-weight: 600; text-underline-offset: 4px; }
 
-  .posted { background: var(--paper); color: var(--ink); border-radius: var(--r-card); padding: 28px; rotate: -1.5deg; box-shadow: 0 24px 50px rgba(4, 18, 10, 0.45); }
+  .posted { position: relative; overflow: hidden; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.25  0 0 0 0 0.28  0 0 0 0 0.22  0 0 0 0.22 -0.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"), var(--paper); color: var(--ink); border-radius: var(--r-card); padding: 28px; rotate: -1.5deg; box-shadow: 0 1px 0 rgba(243, 244, 238, 0.2) inset, 0 24px 50px rgba(4, 18, 10, 0.45); }
+  /* Pasted on: it lays down from the top edge, then one wet sweep of the brush */
+  @keyframes paste { from { opacity: 0; transform: perspective(1400px) rotateX(-22deg) translateY(-18px); } to { opacity: 1; transform: none; } }
+  @keyframes brush { from { translate: 0 -100%; } to { translate: 0 100%; } }
+  .posted::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(172deg, transparent 40%, rgba(255, 255, 255, 0.3) 50%, transparent 60%); translate: 0 -100%; }
   .sticker { display: inline-block; padding: 4px 12px; border-radius: 999px; background: var(--caution); font-weight: 700; font-size: 13px; }
   .posted .about { margin-top: 10px; font-size: 15px; color: var(--muted); }
 
@@ -113,12 +123,13 @@
 
   /* ---------- Page load: the headline goes up line by line, then the posted forecast ---------- */
   @keyframes rise { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
-  .hero h1 span, .hero .lead, .hero .actions, .posted { animation: rise 0.7s both var(--ease); }
+  .hero h1 span, .hero .lead, .hero .actions { animation: rise 0.7s both var(--ease); }
+  .posted { transform-origin: 50% 0; animation: paste 0.8s var(--ease) 0.45s both; }
+  .posted::after { animation: brush 1.1s cubic-bezier(0.77, 0, 0.175, 1) 1s both; }
   .hero h1 span:nth-child(2) { animation-delay: 0.08s; }
   .hero h1 span:nth-child(3) { animation-delay: 0.16s; }
   .hero .lead { animation-delay: 0.26s; }
   .hero .actions { animation-delay: 0.34s; }
-  .posted { animation-delay: 0.45s; }
 
   /* ---------- Section headings ---------- */
   .section-title { font-size: clamp(34px, 4.6vw, 48px); line-height: 1; font-weight: 800; font-stretch: 70%; }
@@ -270,11 +281,13 @@
 
   @media (max-width: 900px) {
     .hero .wrap, .layout { grid-template-columns: 1fr; }
-    .hero .wrap { gap: 150px; min-height: 0; padding-top: 48px; padding-bottom: 56px; }
+    .hero .wrap { gap: 0; min-height: 0; padding-top: 48px; padding-bottom: 56px; }
     .hero .wrap > div:first-child { padding-top: 0; }
-    .skyline { -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 50%); mask-image: linear-gradient(180deg, transparent 30%, #000 50%); }
+    .stencil { position: relative; left: auto; bottom: auto; margin: 28px 0 -0.42em; font-size: min(26vw, 190px); line-height: 0.84; white-space: normal; }
+    .stencil span { display: block; }
     .result { position: static; }
     .posted { rotate: none; }
+    .hero .posted { min-height: 0; }
   }
   @media (max-width: 560px) {
     .hero { margin: 0 8px; border-radius: var(--r-card); }

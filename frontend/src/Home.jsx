@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ForecastView } from "./ForecastView.jsx";
 import { Link } from "./router.jsx";
-import { Skyline } from "./Skyline.jsx";
 
 function ExampleCard({ demo }) {
   return (
@@ -46,7 +45,6 @@ export function Home({ demo }) {
   return (
     <>
       <section className="hero">
-        <Skyline />
         <div className="wrap">
           <div>
             <h1><span>Will your permit</span><span>be ready when</span><span>work starts?</span></h1>
@@ -56,6 +54,8 @@ export function Home({ demo }) {
               <a className="link" href="#how">How it works</a>
             </div>
           </div>
+          {/* Painted on nearly every NYC construction fence; our forecast gets pasted right over it */}
+          <p className="stencil" aria-hidden="true"><span>Post</span> <span>no</span> <span>bills</span></p>
           <ExampleCard demo={demo} />
         </div>
       </section>
