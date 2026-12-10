@@ -1,31 +1,40 @@
 import { useEffect, useRef, useState } from "react";
-import { GearButton, GearPanel, ProjectsPanel } from "./Account.jsx";
-import { ForecastView } from "./ForecastView.jsx";
-import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { Welcome } from "./Account.jsx";
+import { Check } from "./Check.jsx";
+import { Home } from "./Home.jsx";
+import { Projects } from "./Projects.jsx";
+import { SignIn } from "./SignIn.jsx";
 import { motion } from "./copy.js";
-import { forecast, initialValues, isoDate } from "./dates.js";
+import { forecast, initialValues, isoDate, takeDraft } from "./dates.js";
+import { Link, navigate, usePath } from "./router.jsx";
+
+const WELCOMED = "permitpulse-welcomed";
+
+function seenWelcome() {
+  try { return localStorage.getItem(WELCOMED) === "1"; } catch { return true; }
+}
+
+function markWelcomed() {
+  try { localStorage.setItem(WELCOMED, "1"); } catch { /* fine: it just shows again */ }
+}
 
 export function App() {
+  const path = usePath();
   const [model, setModel] = useState(null);
+  const [user, setUser] = useState(undefined); // undefined while loading, null when signed out
+  const [preferences, setPreferences] = useState(null);
   const [filingDate, setFilingDate] = useState(isoDate(0));
   const [startDate, setStartDate] = useState(isoDate(60));
   const [values, setValues] = useState(null);
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [openProject, setOpenProject] = useState(null);
   const [demo, setDemo] = useState(null);
   const [rows, setRows] = useState([]);
   const [sampleNote, setSampleNote] = useState("");
-  const [user, setUser] = useState(null);
-  const [preferences, setPreferences] = useState(null);
-  const [panel, setPanel] = useState(null);
-  const [projects, setProjects] = useState([]);
-  const [openProject, setOpenProject] = useState(null);
-  const [projectName, setProjectName] = useState("");
-  const [gearValues, setGearValues] = useState(null);
-  const [accountError, setAccountError] = useState("");
-  const [accountNote, setAccountNote] = useState("");
-  const resultRef = useRef(null);
+  const [welcome, setWelcome] = useState(false);
+  const [focusDefaults, setFocusDefaults] = useState(0);
   const latest = useRef(0);
   const timer = useRef(null);
 
@@ -36,30 +45,45 @@ export function App() {
       if (cancel) return;
       setModel(loaded);
       const starting = initialValues(loaded);
-      setValues(starting);
-      setGearValues(starting);
+      let firstValues = starting;
+      let signedIn = null;
       try {
         const me = await fetch("/api/me");
-        if (me.ok && !cancel) {
-          setUser(await me.json());
+        if (me.ok) {
+          signedIn = await me.json();
           const pref = await (await fetch("/api/preferences")).json();
-          if (!cancel && pref.inputs) {
-            const withDefaults = { ...starting, ...pref.inputs };
-            setPreferences(withDefaults);
-            setValues(withDefaults);
-            setGearValues(withDefaults);
+          if (pref.inputs) {
+            firstValues = { ...starting, ...pref.inputs };
+            if (!cancel) setPreferences(firstValues);
           }
         }
-      } catch { /* the forecast still works without an account */ }
-      const demoInputs = initialValues(loaded);
-      demoInputs["Filing Review Type"] = "Standard Plan Examination";
-      demoInputs["Job Type"] = "New Building";
-      demoInputs["Estimated Cost"] = 2500000;
-      demoInputs["log Floor Area"] = 12000;
+      } catch { /* the forecast works without an account */ }
+      if (cancel) return;
+      setUser(signedIn);
+
+      // Back from Google's sign-in page: put back what was typed, and show the forecast again
+      const draft = takeDraft();
+      if (draft) {
+        const restored = { ...firstValues };
+        for (const [name, value] of Object.entries(draft.inputs || {})) restored[name] = value ?? "";
+        firstValues = restored;
+        if (draft.filing_date) setFilingDate(draft.filing_date);
+        if (draft.start_date) setStartDate(draft.start_date);
+        setLive(true);
+      }
+      setValues(firstValues);
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("signed_in") && signedIn) {
+        if (!seenWelcome()) setWelcome(true);
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+
+      const demoInputs = { ...starting, "Filing Review Type": "Standard Plan Examination", "Job Type": "New Building", "Estimated Cost": 2500000, "log Floor Area": 12000 };
       const filing = isoDate(0);
       const start = isoDate(60);
-      const [ok, forecastResult] = await forecast(filing, start, demoInputs);
-      if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: forecastResult, inputs: demoInputs }), motion ? 700 : 0);
+      const [ok, demoResult] = await forecast(filing, start, demoInputs);
+      if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: demoResult, inputs: demoInputs }), motion ? 700 : 0);
       try {
         const sample = await (await fetch("/api/sample")).json();
         if (!cancel) {
@@ -73,10 +97,6 @@ export function App() {
     return () => { cancel = true; };
   }, []);
 
-  function change(name, value) {
-    setValues((current) => ({ ...current, [name]: value }));
-  }
-
   function inputsFor(nextValues) {
     const inputs = {};
     for (const input of model.inputs) {
@@ -86,303 +106,117 @@ export function App() {
     return inputs;
   }
 
-  async function update(nextValues = values, filing = filingDate, start = startDate) {
+  async function update() {
     const mine = ++latest.current;
-    const inputs = inputsFor(nextValues);
-    const [ok, forecastResult] = await forecast(filing, start, inputs);
+    const inputs = inputsFor(values);
+    const [ok, answer] = await forecast(filingDate, startDate, inputs);
     if (mine !== latest.current) return false;
-    setError(ok ? "" : forecastResult.error || "Check the form and try again.");
+    setError(ok ? "" : answer.error || "Check the form and try again.");
     if (!ok) return false;
-    setResult({ filing, start, result: forecastResult, inputs });
+    setResult({ filing: filingDate, start: startDate, result: answer, inputs });
     return true;
   }
 
+  // After the first forecast, every change updates it
   useEffect(() => {
-    if (!live || !values) return undefined;
+    if (!live || !values || !model) return undefined;
     clearTimeout(timer.current);
     timer.current = setTimeout(() => update(), 250);
     return () => clearTimeout(timer.current);
-  }, [values, filingDate, startDate, live]);
+  }, [values, filingDate, startDate, live, model]);
 
-  function openGear() {
-    setPanel("gear");
-    if (preferences) setGearValues({ ...preferences });
+  async function submit() {
+    clearTimeout(timer.current);
+    const ok = await update();
+    if (ok) setLive(true);
+    return ok;
   }
 
-  async function openProjects() {
-    setAccountError("");
-    setAccountNote("");
-    setPanel("projects");
-    if (!user) return;
-    const response = await fetch("/api/projects");
-    if (response.ok) setProjects(await response.json());
+  function newJob() {
+    setOpenProject(null);
+    setFilingDate(isoDate(0));
+    setStartDate(isoDate(60));
+    setValues({ ...initialValues(model), ...(preferences || {}) });
+    setResult(null);
+    setLive(false);
+    setError("");
+    navigate("/check");
+  }
+
+  function openSaved(project) {
+    setOpenProject(project);
+    setFilingDate(project.filing_date);
+    setStartDate(project.start_date);
+    setValues({ ...initialValues(model), ...project.inputs });
+    setLive(true);
+    navigate("/check");
   }
 
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
+    setPreferences(null);
     setOpenProject(null);
-    setProjectName("");
-    setProjects([]);
+    navigate("/");
   }
 
-  function startNewProject() {
-    setOpenProject(null);
-    setProjectName("");
-    setFilingDate(isoDate(0));
-    setStartDate(isoDate(60));
-    if (preferences) setValues({ ...preferences });
-    setAccountError("");
-    setAccountNote("Started a new project from your defaults.");
-  }
-
-  function loadProject(project) {
-    setOpenProject(project);
-    setProjectName(project.name);
-    setFilingDate(project.filing_date);
-    setStartDate(project.start_date);
-    setValues({ ...initialValues(model), ...project.inputs });
-    setAccountError("");
-    setAccountNote("");
-  }
-
-  async function saveProject(creating) {
-    setAccountError("");
-    setAccountNote("");
-    const response = await fetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
-      method: creating ? "POST" : "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: projectName,
-        filing_date: filingDate,
-        start_date: startDate,
-        inputs: inputsFor(values),
-      }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setAccountError(body.error || "Couldn't save that project.");
-      return;
-    }
-    setOpenProject(body);
-    setProjectName(body.name);
-    const list = await fetch("/api/projects");
-    if (list.ok) setProjects(await list.json());
-    setAccountNote(creating ? "Saved as a new project." : "Updated this project.");
-  }
-
-  async function deleteProject(project) {
-    setAccountError("");
-    const response = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      setAccountError(body.error || "Couldn't delete that project.");
-      return;
-    }
-    if (openProject && openProject.id === project.id) {
-      setOpenProject(null);
-      setProjectName("");
-    }
-    const list = await fetch("/api/projects");
-    if (list.ok) setProjects(await list.json());
-  }
-
-  async function onSubmit(event) {
-    event.preventDefault();
-    clearTimeout(timer.current);
-    if (await update()) {
-      setLive(true);
-      resultRef.current?.scrollIntoView({ behavior: motion ? "smooth" : "auto", block: "start" });
-    }
+  function closeWelcome() {
+    markWelcomed();
+    setWelcome(false);
   }
 
   return (
     <>
       <header className="topbar">
         <div className="wrap">
-          <a className="brand" href="#top">PermitPulse</a>
+          <Link className="brand" to="/">PermitPulse</Link>
           <nav>
-            <a href="#how">How it works</a>
-            <a href="#data">The data</a>
-            <GearButton onClick={openGear} />
-            <a className="cta" href="#tool">Check my dates</a>
+            {user ? <Link className={path === "/projects" ? "nav-link here" : "nav-link"} to="/projects">My projects</Link> : null}
+            {user === null && path !== "/sign-in" ? <Link className="nav-link" to="/sign-in">Sign in</Link> : null}
+            {path !== "/check" ? <Link className="cta" to="/check">Check my dates</Link> : null}
           </nav>
         </div>
       </header>
-      <main id="top">
-        <section className="hero">
-          <div className="wrap">
-            <div>
-              <h1><span>Will your permit</span><span>be ready when</span><span>work starts?</span></h1>
-              <p className="lead">In New York City, work can't begin until the Department of Buildings approves your permit. Book a crew too early and you pay them to wait. Answer a few questions and we'll estimate when your permit will be approved.</p>
-              <div className="actions">
-                <a className="cta big" href="#tool">Check my dates</a>
-                <a className="link" href="#how">How it works</a>
-              </div>
-            </div>
-            <div className="posted" aria-live="polite">
-              <span className="sticker">Example</span>
-              <p className="about">A $2.5 million new building, plans checked by a city examiner, filed today. Work is planned 60 days from now.</p>
-              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} inputs={demo.inputs} /> : (
-                <div className="fc" id="demo_fc">
-                  <p className="kicker">Permit likely approved in</p>
-                  <p className="days">0<small>days</small></p>
-                  <p className="approval">&nbsp;</p>
-                  <div className="timeline"><div className="track" /><div className="fill" /><div className="gap" /><div className="pin" /></div>
-                  <p className="filed">&nbsp;</p>
-                  <ul className="key">
-                    <li><i className="sw-fill" />Waiting for the permit</li>
-                    <li><i className="sw-pin" />Day work starts<b /></li>
-                    <li><i className="sw-gap" />A booked crew would sit idle<b /></li>
-                  </ul>
-                  <div className="decision" />
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="how" id="how">
-          <div className="wrap">
-            <h2 className="section-title">How it works</h2>
-            <ol className="steps">
-              <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
-              <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described.</li>
-              <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start instead.</li>
-            </ol>
-          </div>
-        </section>
-
-        <section className="tool" id="tool">
-          <div className="wrap">
-            <h2 className="section-title">Check your dates</h2>
-            <p className="section-intro">It takes about a minute. Each question starts on the most common answer, so change only what's different about your job.</p>
-            {new URLSearchParams(window.location.search).get("auth") === "failed" ? <p className="section-intro">Sign-in didn't finish. Try Google or GitHub again.</p> : null}
-            <div className="layout">
-              <form className="card" id="form" noValidate onSubmit={onSubmit}>
-                <div className="part">
-                  <div className="part-head"><span className="n">1</span><h3>Dates</h3></div>
-                  <div className="two">
-                    <div className="q">
-                      <label className="q-label" htmlFor="filing_date">When do you file with DOB?</label>
-                      <input className="control" type="date" id="filing_date" required value={filingDate} onChange={(event) => setFilingDate(event.target.value)} />
-                    </div>
-                    <div className="q">
-                      <label className="q-label" htmlFor="start_date">When do you want work to start?</label>
-                      <input className="control" type="date" id="start_date" required value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-                    </div>
-                  </div>
-                  <p className="q-hint">Already filed? Use the day you filed.</p>
-                </div>
-                <div className="part">
-                  <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
-                  <div id="job">{model && values ? (
-                    <>
-                      <DescriptionQuestion model={model} values={values} onChange={change} />
-                      <JobQuestions model={model} values={values} onChange={change} />
-                    </>
-                  ) : null}</div>
-                </div>
-                <div className="part">
-                  <div className="part-head"><span className="n">3</span><h3>Size</h3></div>
-                  <div id="size">{model && values ? <SizeQuestions model={model} values={values} onChange={change} /> : null}</div>
-                </div>
-                <div className="part">
-                  <div className="part-head"><span className="n">4</span><h3>Anything else?</h3></div>
-                  <div id="extras">{model && values ? <ExtraQuestions model={model} values={values} onChange={change} /> : null}</div>
-                </div>
-                <div className="form-actions">
-                  <button className="cta big submit" type="submit">Check my dates</button>
-                  <button className="cta big save-projects" type="button" onClick={openProjects}>Save my projects</button>
-                </div>
-                <p id="error" className="error" role="alert">{error}</p>
-              </form>
-
-              <section className="card result" aria-live="polite" ref={resultRef}>
-                <h3>Your forecast</h3>
-                {result ? (
-                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} />
-                ) : (
-                  <div className="empty" id="waiting">
-                    <p className="days">?<small>days</small></p>
-                    <span className="track" />
-                    <p>Answer the questions, then press <strong>Check my dates</strong>. Your forecast shows up here.</p>
-                  </div>
-                )}
-              </section>
-            </div>
-          </div>
-        </section>
-
-        <section className="data" id="data">
-          <div className="wrap">
-            <div className="panel">
-              <div>
-                <h2 className="section-title">The data behind it</h2>
-                <p>Every forecast comes from <strong>533,354 NYC Department of Buildings job filings</strong> from 2019 to 2026. The model learned from 70% of them. We kept the other 30% aside to test it.</p>
-                <div className="compare">
-                  <div>
-                    <div className="label">Our forecast<b>off by 81 days</b></div>
-                    <div className="meter"><i className="ours" style={{ width: "67.1%" }} /></div>
-                  </div>
-                  <div>
-                    <div className="label">Our first model (v1)<b>off by 97 days</b></div>
-                    <div className="meter"><i className="plain" style={{ width: "80.9%" }} /></div>
-                  </div>
-                  <div>
-                    <div className="label">Guessing 103 days for every job<b>off by 120 days</b></div>
-                    <div className="meter"><i className="plain" style={{ width: "100%" }} /></div>
-                  </div>
-                </div>
-                <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
-              </div>
-              <div className="sample">
-                <table>
-                  <caption>A few filings from our database</caption>
-                  <thead><tr><th>Job filing</th><th>Job type</th><th className="num">Days to permit</th></tr></thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.job_filing_number}>
-                        <td>{row.job_filing_number}</td>
-                        <td>{row.job_type}</td>
-                        <td className="num">{row.days_to_permit}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p id="sample_note">{sampleNote}</p>
-              </div>
-            </div>
-          </div>
-        </section>
+      <main>
+        {path === "/" ? <Home demo={demo} rows={rows} sampleNote={sampleNote} user={user} /> : null}
+        {path === "/check" ? (
+          <Check
+            model={model}
+            values={values}
+            onChange={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
+            filingDate={filingDate}
+            startDate={startDate}
+            onFilingDate={setFilingDate}
+            onStartDate={setStartDate}
+            result={result}
+            error={error}
+            onSubmit={submit}
+            user={user}
+            openProject={openProject}
+            onSaved={setOpenProject}
+            onNewJob={newJob}
+            draft={() => ({ filing_date: filingDate, start_date: startDate, inputs: inputsFor(values) })}
+          />
+        ) : null}
+        {path === "/sign-in" ? <SignIn user={user} /> : null}
+        {path === "/projects" ? (
+          <Projects
+            model={model}
+            user={user}
+            preferences={preferences}
+            onPreferences={setPreferences}
+            onOpen={openSaved}
+            onNewJob={newJob}
+            onSignOut={signOut}
+            focusDefaults={focusDefaults}
+          />
+        ) : null}
       </main>
-      {panel === "gear" ? (
-        <GearPanel
-          model={model}
+      {welcome ? (
+        <Welcome
           user={user}
-          values={gearValues}
-          onChange={(name, value) => setGearValues((current) => ({ ...(current || {}), [name]: value }))}
-          onClose={() => setPanel(null)}
-          onSignOut={signOut}
-          onSaved={(inputs) => { setPreferences(inputs); setGearValues(inputs); }}
-        />
-      ) : null}
-      {panel === "projects" ? (
-        <ProjectsPanel
-          user={user}
-          projects={projects}
-          openProject={openProject}
-          name={projectName}
-          onName={setProjectName}
-          onLoad={loadProject}
-          onNew={startNewProject}
-          onUpdate={() => saveProject(false)}
-          onCreate={() => saveProject(true)}
-          onDelete={deleteProject}
-          onClose={() => setPanel(null)}
-          onSignOut={signOut}
-          error={accountError}
-          note={accountNote}
+          onClose={closeWelcome}
+          onDefaults={() => { closeWelcome(); setFocusDefaults((n) => n + 1); navigate("/projects"); }}
         />
       ) : null}
       <footer>

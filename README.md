@@ -2,7 +2,7 @@
 
 TECH-UB 24 Fall 2026 team project: Daniyal Malik, Walter Kusuma, Allan You, Justin Sun, Jiayi "Kalem" Xu.
 
-A Flask backend and a React page. The page shows a sample of NYC permit filings from our Postgres database. Fill in a filing and the day you want work to start, press **Check my dates**, and it shows the predicted days to approval, the likely range, the chance the permit is ready by your start day, what moves the forecast, and whether to book your crew for that day. Signed-in users can save projects and default answers.
+A Flask backend and a React site with four pages: `/` (what PermitPulse does, with a live example and a sample of NYC permit filings from our Postgres database), `/check` (the form and the forecast), `/sign-in` (Google) and `/projects` (saved jobs with today's forecast, flagged when it changed since saving, and your usual answers). Fill in a filing and the day you want work to start, press **Check my dates**, and it shows the predicted days to approval, the likely range, the chance the permit is ready by your start day, what moves the forecast, and whether to book your crew for that day. Signed-in users can save projects and default answers.
 
 All modeling code (data, fitting, evaluation) lives in the model repo, [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model). This app holds only the fitted model and the decision rule.
 

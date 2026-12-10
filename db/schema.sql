@@ -37,3 +37,6 @@ create table if not exists projects (
     updated_at timestamptz not null default now(),
     unique (user_id, name)
 );
+
+-- The forecast (days) when the project was last saved, to show if it has changed since
+alter table projects add column if not exists saved_days integer;

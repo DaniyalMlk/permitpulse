@@ -1,19 +1,7 @@
 import { useEffect, useState } from "react";
 import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
-import { shortDate } from "./dates.js";
 
-function SignIn() {
-  return (
-    <div className="signin">
-      <h3>Sign in to save</h3>
-      <p>Projects and default answers stay with your account.</p>
-      <a className="cta big" href="/api/auth/google">Sign in with Google</a>
-      <a className="cta big github" href="/api/auth/github">Sign in with GitHub</a>
-    </div>
-  );
-}
-
-function Sheet({ title, onClose, children }) {
+export function Sheet({ title, onClose, children }) {
   useEffect(() => {
     const onKey = (event) => { if (event.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
@@ -32,19 +20,32 @@ function Sheet({ title, onClose, children }) {
   );
 }
 
-export function GearButton({ onClick }) {
+/* Shown once, right after the first sign-in in this browser */
+export function Welcome({ user, onClose, onDefaults }) {
+  const first = (user?.name || "").split(" ")[0];
   return (
-    <button type="button" className="gear" aria-label="Default answers" onClick={onClick}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M19.1 12.9a7.4 7.4 0 0 0 .1-1.8l2-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.6-.9l-.4-2.6h-4l-.4 2.6a7.6 7.6 0 0 0-1.6.9l-2.5-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 1.8l-2 1.6 2 3.4 2.5-1c.5.4 1 .7 1.6.9l.4 2.6h4l.4-2.6c.6-.2 1.1-.5 1.6-.9l2.5 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" />
-      </svg>
-    </button>
+    <Sheet title={first ? `Welcome, ${first}` : "Welcome"} onClose={onClose}>
+      <p className="sheet-note">Three things you can do now that you're signed in:</p>
+      <ol className="welcome-steps">
+        <li><strong>Set your usual answers.</strong> Owner, borough, building code: whatever's normal for your jobs. Every new job starts from them.</li>
+        <li><strong>Check a job.</strong> Change only what's different about it, and see when the permit should come through.</li>
+        <li><strong>Save it.</strong> Your jobs stay in My projects, and we show you when a forecast changes.</li>
+      </ol>
+      <div className="sheet-actions">
+        <button className="cta big" type="button" onClick={onClose}>Got it</button>
+        <button className="text-button" type="button" onClick={onDefaults}>Set my usual answers</button>
+      </div>
+    </Sheet>
   );
 }
 
-export function GearPanel({ model, user, values, onChange, onClose, onSignOut, onSaved }) {
+/* The answers a new job starts from */
+export function DefaultsForm({ model, preferences, onSaved }) {
+  const [values, setValues] = useState(preferences);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => { setValues(preferences); }, [preferences]);
 
   async function save(event) {
     event.preventDefault();
@@ -55,80 +56,27 @@ export function GearPanel({ model, user, values, onChange, onClose, onSignOut, o
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ inputs: values }),
     });
-    const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
+    const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setError(body.error || "Couldn't save those defaults.");
+      setError(body.error || "Couldn't save your usual answers.");
       return;
     }
     onSaved(body.inputs);
-    setNote("Saved. A new project will open with these answers.");
+    setNote("Saved. New jobs start from these answers.");
   }
 
+  if (!model || !values) return null;
+  const change = (name, value) => setValues((current) => ({ ...current, [name]: value }));
   return (
-    <Sheet title="Default answers" onClose={onClose}>
-      {user ? (
-        <form onSubmit={save}>
-          <p className="sheet-note">Signed in as {user.name}. These answers fill the calculator when you open the page or start a new project. Dates are not saved here.</p>
-          {model && values ? (
-            <>
-              <JobQuestions model={model} values={values} onChange={onChange} />
-              <SizeQuestions model={model} values={values} onChange={onChange} />
-              <ExtraQuestions model={model} values={values} onChange={onChange} />
-            </>
-          ) : null}
-          <div className="sheet-actions">
-            <button className="cta big" type="submit">Save preferences</button>
-            <button className="text-button" type="button" onClick={onSignOut}>Sign out</button>
-          </div>
-          <p className="error" role="alert">{error}</p>
-          <p className="sheet-note">{note}</p>
-        </form>
-      ) : <SignIn />}
-    </Sheet>
-  );
-}
-
-export function ProjectsPanel({ user, projects, openProject, name, onName, onLoad, onNew, onUpdate, onCreate, onDelete, onClose, onSignOut, error, note }) {
-  const [confirming, setConfirming] = useState(null);
-  return (
-    <Sheet title="Saved projects" onClose={onClose}>
-      {user ? (
-        <>
-          <p className="sheet-note">Signed in as {user.name}.</p>
-          <div className="sheet-actions">
-            <button className="text-button" type="button" onClick={onNew}>New project</button>
-            <button className="text-button" type="button" onClick={onSignOut}>Sign out</button>
-          </div>
-          {openProject ? <p className="open-project">Open: {openProject.name}</p> : null}
-          <ul className="project-list">
-            {projects.map((project) => (
-              <li key={project.id} className="project-row">
-                <div>
-                  <strong>{project.name}</strong>
-                  <span className="meta">{shortDate(project.filing_date)} · work starts {shortDate(project.start_date)}</span>
-                </div>
-                <button type="button" className="text-button" onClick={() => onLoad(project)}>Load</button>
-                {confirming === project.id ? (
-                  <button type="button" className="text-button danger" onClick={() => { setConfirming(null); onDelete(project); }}>Delete this project?</button>
-                ) : (
-                  <button type="button" className="text-button" onClick={() => setConfirming(project.id)}>Delete</button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {!projects.length ? <p className="sheet-note">No saved projects yet.</p> : null}
-          <label className="q">
-            <span className="q-label">Project name</span>
-            <input className="control" value={name} onChange={(event) => onName(event.target.value)} maxLength={80} />
-          </label>
-          <div className="sheet-actions">
-            {openProject ? <button className="cta" type="button" onClick={onUpdate}>Update this project</button> : null}
-            <button className="cta" type="button" onClick={onCreate}>Save as new project</button>
-          </div>
-          <p className="error" role="alert">{error}</p>
-          <p className="sheet-note">{note}</p>
-        </>
-      ) : <SignIn />}
-    </Sheet>
+    <form onSubmit={save}>
+      <JobQuestions model={model} values={values} onChange={change} />
+      <SizeQuestions model={model} values={values} onChange={change} />
+      <ExtraQuestions model={model} values={values} onChange={change} />
+      <div className="sheet-actions">
+        <button className="cta big" type="submit">Save my usual answers</button>
+      </div>
+      <p className="error" role="alert">{error}</p>
+      <p className="sheet-note" role="status">{note}</p>
+    </form>
   );
 }

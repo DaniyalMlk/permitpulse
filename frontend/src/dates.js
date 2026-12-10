@@ -31,3 +31,20 @@ export async function forecast(filing, start, inputs) {
     return [false, { error: "Couldn't reach PermitPulse. Check your connection and try again." }];
   }
 }
+
+/* What you typed survives the trip to Google's sign-in page (this browser tab only) */
+const DRAFT = "permitpulse-draft";
+
+export function saveDraft(draft) {
+  try { sessionStorage.setItem(DRAFT, JSON.stringify(draft)); } catch { /* private mode: nothing kept */ }
+}
+
+export function takeDraft() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT);
+    sessionStorage.removeItem(DRAFT);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}

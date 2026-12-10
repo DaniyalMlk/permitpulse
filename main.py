@@ -81,16 +81,25 @@ def require_user():
     return user_id, None
 
 
+PROJECT_COLUMNS = "id, name, filing_date, start_date, inputs, saved_days"
+
+
 def project_json(row):
     inputs = row[4]
     if isinstance(inputs, str):
         inputs = json.loads(inputs)
+    try:
+        today = permit_model.forecast(inputs, row[2], row[3])
+    except (ValueError, TypeError, OverflowError):
+        today = None
     return {
         "id": row[0],
         "name": row[1],
         "filing_date": row[2].isoformat(),
         "start_date": row[3].isoformat(),
         "inputs": inputs,
+        "saved_days": row[5],
+        "forecast": today,
     }
 
 
@@ -111,6 +120,9 @@ def http_json(url, data=None, headers=None):
         raise RuntimeError("Sign-in failed.") from error
 
 
+AFTER_SIGN_IN = {"/check", "/projects"}
+
+
 def callback_url(provider):
     return request.host_url.rstrip("/") + f"/api/auth/{provider}/callback"
 
@@ -123,6 +135,7 @@ def start_oauth(provider, authorize_url, extra):
     session.permanent = True
     session["oauth_state"] = state
     session["oauth_provider"] = provider
+    session["after_sign_in"] = request.args.get("next") if request.args.get("next") in AFTER_SIGN_IN else "/projects"
     query = {"client_id": client_id, "redirect_uri": callback_url(provider), "state": state, **extra}
     return redirect(authorize_url + "?" + urllib.parse.urlencode(query))
 
@@ -143,7 +156,7 @@ def finish_oauth(provider, account_id, display_name, email):
     session["user_id"] = row[0]
     session.pop("oauth_state", None)
     session.pop("oauth_provider", None)
-    return redirect("/")
+    return redirect(session.pop("after_sign_in", "/projects") + "?signed_in=1")
 
 
 def oauth_state_ok(provider):
@@ -155,6 +168,9 @@ def oauth_state_ok(provider):
 
 
 @app.get("/")
+@app.get("/check")
+@app.get("/sign-in")
+@app.get("/projects")
 def page():
     built = DIST / "index.html"
     if built.is_file():
@@ -216,7 +232,7 @@ def auth_google():
 @app.get("/api/auth/google/callback")
 def auth_google_callback():
     if not oauth_state_ok("google") or not request.args.get("code"):
-        return redirect("/?auth=failed")
+        return redirect("/sign-in?auth=failed")
     try:
         token = http_json("https://oauth2.googleapis.com/token", {
             "code": request.args["code"],
@@ -231,7 +247,7 @@ def auth_google_callback():
         )
         return finish_oauth("google", str(profile["id"]), profile.get("name") or profile.get("email"), profile.get("email"))
     except (RuntimeError, KeyError, psycopg.Error, OSError):
-        return redirect("/?auth=failed")
+        return redirect("/sign-in?auth=failed")
 
 
 @app.get("/api/auth/github")
@@ -242,7 +258,7 @@ def auth_github():
 @app.get("/api/auth/github/callback")
 def auth_github_callback():
     if not oauth_state_ok("github") or not request.args.get("code"):
-        return redirect("/?auth=failed")
+        return redirect("/sign-in?auth=failed")
     try:
         token = http_json("https://github.com/login/oauth/access_token", {
             "code": request.args["code"],
@@ -259,7 +275,7 @@ def auth_github_callback():
             email = (primary or emails[0]).get("email") if emails else None
         return finish_oauth("github", str(profile["id"]), profile.get("name") or profile.get("login"), email)
     except (RuntimeError, KeyError, psycopg.Error, OSError, IndexError, StopIteration):
-        return redirect("/?auth=failed")
+        return redirect("/sign-in?auth=failed")
 
 
 @app.post("/api/auth/logout")
@@ -332,7 +348,7 @@ def list_projects():
         with connect() as conn:
             rows = conn.execute(
                 """
-                select id, name, filing_date, start_date, inputs
+                select id, name, filing_date, start_date, inputs, saved_days
                 from projects where user_id = %s order by updated_at desc, id desc
                 """,
                 (user_id,),
@@ -352,7 +368,8 @@ def read_project_body():
     filing_date = date.fromisoformat(body.get("filing_date") or "")
     start_date = date.fromisoformat(body.get("start_date") or "")
     inputs = clean_inputs(body.get("inputs") or {})
-    return name, filing_date, start_date, inputs
+    days = permit_model.forecast(inputs, filing_date, start_date)["days"]
+    return name, filing_date, start_date, inputs, days
 
 
 @app.post("/api/projects")
@@ -361,18 +378,18 @@ def create_project():
     if denied:
         return denied
     try:
-        name, filing_date, start_date, inputs = read_project_body()
-    except (ValueError, TypeError) as error:
+        name, filing_date, start_date, inputs, days = read_project_body()
+    except (ValueError, TypeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
     try:
         with connect() as conn:
             row = conn.execute(
-                """
-                insert into projects (user_id, name, filing_date, start_date, inputs)
-                values (%s, %s, %s, %s, %s)
-                returning id, name, filing_date, start_date, inputs
+                f"""
+                insert into projects (user_id, name, filing_date, start_date, inputs, saved_days)
+                values (%s, %s, %s, %s, %s, %s)
+                returning {PROJECT_COLUMNS}
                 """,
-                (user_id, name, filing_date, start_date, Json(inputs)),
+                (user_id, name, filing_date, start_date, Json(inputs), days),
             ).fetchone()
     except psycopg.errors.UniqueViolation:
         return jsonify({"error": "You already have a project with that name."}), 400
@@ -387,19 +404,19 @@ def update_project(project_id):
     if denied:
         return denied
     try:
-        name, filing_date, start_date, inputs = read_project_body()
-    except (ValueError, TypeError) as error:
+        name, filing_date, start_date, inputs, days = read_project_body()
+    except (ValueError, TypeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
     try:
         with connect() as conn:
             row = conn.execute(
-                """
+                f"""
                 update projects
-                set name = %s, filing_date = %s, start_date = %s, inputs = %s, updated_at = now()
+                set name = %s, filing_date = %s, start_date = %s, inputs = %s, saved_days = %s, updated_at = now()
                 where id = %s and user_id = %s
-                returning id, name, filing_date, start_date, inputs
+                returning {PROJECT_COLUMNS}
                 """,
-                (name, filing_date, start_date, Json(inputs), project_id, user_id),
+                (name, filing_date, start_date, Json(inputs), days, project_id, user_id),
             ).fetchone()
     except psycopg.errors.UniqueViolation:
         return jsonify({"error": "You already have a project with that name."}), 400
