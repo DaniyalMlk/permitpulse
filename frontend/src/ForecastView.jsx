@@ -47,7 +47,8 @@ function driverText(name, inputs) {
 function chanceText(chance) {
   if (chance <= 0.1) return "Less than a 10% chance";
   if (chance >= 0.9) return "More than a 90% chance";
-  return `About a ${Math.round(chance * 20) * 5}% chance`;
+  const percent = Math.round(chance * 20) * 5;
+  return `About ${percent >= 80 ? "an" : "a"} ${percent}% chance`;
 }
 
 const addDays = (iso, days) => {
