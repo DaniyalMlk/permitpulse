@@ -9,34 +9,32 @@ function ProjectCard({ project, onOpen, onDelete }) {
   const change = now && project.saved_days != null ? now.days - project.saved_days : 0;
   return (
     <li className="project-card">
-      <div className="project-main">
-        <h3>{project.name}</h3>
-        <p className="meta">Filed {shortDate(project.filing_date)}. Work starts {shortDate(project.start_date)}.</p>
-        {now ? (
-          <>
-            <p className="project-forecast"><strong>{dayCount(now.days)}</strong> to approval, around {longDate(now.approval_date)}</p>
-            <span className={"chip " + now.decision}>{now.decision === "book" ? "Book the crew" : "Don't book yet"}</span>
-            {change ? (
-              <p className={"changed " + (change > 0 ? "up" : "down")}>
-                {change > 0 ? `${dayCount(change)} longer` : `${dayCount(-change)} shorter`} than when you saved it.
-              </p>
-            ) : null}
-          </>
-        ) : <p className="meta">Open it to see the forecast.</p>}
+      <div className="project-top">
+        {/* The name opens the job; its ::after stretches over the whole card */}
+        <h3><button type="button" className="project-open" onClick={() => onOpen(project)}>{project.name}</button></h3>
+        {now ? <span className={"chip " + now.decision}>{now.decision === "book" ? "Book the crew" : "Don't book yet"}</span> : null}
       </div>
-      <div className="project-actions">
-        <button className="cta" type="button" onClick={() => onOpen(project)}>Open</button>
+      {now
+        ? <p className="project-forecast"><strong>{dayCount(now.days)}</strong> to approval, around {longDate(now.approval_date)}</p>
+        : <p className="project-forecast">Open it to see the forecast.</p>}
+      {change ? (
+        <p className={"changed " + (change > 0 ? "up" : "down")}>
+          {change > 0 ? `${dayCount(change)} longer` : `${dayCount(-change)} shorter`} than when you saved it.
+        </p>
+      ) : null}
+      <div className="project-foot">
+        <p className="meta">Filed {shortDate(project.filing_date)}. Work starts {shortDate(project.start_date)}.</p>
         {confirming ? (
           <button type="button" className="text-button danger" onClick={() => onDelete(project)}>Delete it for good?</button>
         ) : (
-          <button type="button" className="text-button" onClick={() => setConfirming(true)}>Delete</button>
+          <button type="button" className="text-button quiet" onClick={() => setConfirming(true)}>Delete</button>
         )}
       </div>
     </li>
   );
 }
 
-export function Projects({ model, user, preferences, onPreferences, onOpen, onNewJob, onSignOut, focusDefaults }) {
+export function Projects({ model, user, preferences, onPreferences, onOpen, onNewJob, onSignOut, focusDefaults, welcome, onCloseWelcome, onDefaults }) {
   const [projects, setProjects] = useState(null);
   const [error, setError] = useState("");
 
@@ -85,12 +83,23 @@ export function Projects({ model, user, preferences, onPreferences, onOpen, onNe
           </div>
           <div className="page-head-actions">
             <button className="cta big" type="button" onClick={onNewJob}>Check a new job</button>
-            <button className="text-button light" type="button" onClick={onSignOut}>Sign out</button>
+            <button className="text-button quiet light" type="button" onClick={onSignOut}>Sign out</button>
           </div>
         </div>
 
+        {welcome ? (
+          <div className="welcome-note" role="status">
+            <p>Welcome{user.name ? `, ${user.name.split(" ")[0]}` : ""}. Jobs you save show up here.</p>
+            <button className="text-button light" type="button" onClick={onDefaults}>Set your usual answers</button>
+            <button className="welcome-close" type="button" aria-label="Dismiss" onClick={onCloseWelcome}>×</button>
+          </div>
+        ) : null}
         <p className="error light" role="alert">{error}</p>
-        {projects === null ? <p className="section-intro">Loading your jobs…</p> : null}
+        {projects === null ? (
+          <ul className="project-list" aria-label="Loading your jobs">
+            <li className="project-card placeholder" /><li className="project-card placeholder" />
+          </ul>
+        ) : null}
         {projects && !projects.length ? (
           <div className="card empty-projects">
             <h3>No saved jobs yet</h3>

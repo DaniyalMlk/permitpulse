@@ -99,17 +99,18 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
     };
     requestAnimationFrame(frame);
 
+    // Each layer spans the whole bar and is clipped (or shifted) into place, so nothing animates layout
+    const clip = (from, to, round) => `inset(0 ${100 - to}% 0 ${from}% round ${round})`;
     const fill = fillRef.current;
     if (first.current) {
-      fill.style.width = "0";
+      fill.style.clipPath = clip(0, 0, "999px");
       void fill.offsetWidth;
     }
-    pinRef.current.style.left = pct(tStart) + "%";
-    gapRef.current.style.left = pct(Math.min(tStart, tApprove)) + "%";
-    gapRef.current.style.width = (spare < 0 ? pct(tApprove) - pct(tStart) : 0) + "%";
-    fill.style.width = pct(tApprove) + "%";
-    bandRef.current.style.left = pct(tLow) + "%";
-    bandRef.current.style.width = Math.max(0, pct(tHigh) - pct(tLow)) + "%";
+    const gapFrom = pct(Math.min(tStart, tApprove));
+    pinRef.current.style.translate = pct(tStart) + "% 0";
+    gapRef.current.style.clipPath = clip(gapFrom, spare < 0 ? pct(tApprove) : gapFrom, "0 999px 999px 0");
+    fill.style.clipPath = clip(0, pct(tApprove), "999px");
+    bandRef.current.style.clipPath = clip(pct(tLow), Math.max(pct(tLow), pct(tHigh)), "999px");
     boxRef.current.classList.add("shown");
     if (!first.current && motion) {
       decisionRef.current.animate(

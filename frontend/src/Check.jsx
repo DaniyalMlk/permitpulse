@@ -205,7 +205,7 @@ export function Check(props) {
           {openProject
             ? <>Editing <strong>{openProject.name}</strong>. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>
             : guided
-              ? "Four short steps. Most answers are already filled in."
+              ? "Most answers are already filled in."
               : <>Change any answer and the forecast updates. <button className="text-button light" type="button" onClick={onNewJob}>Start a new job</button></>}
         </p>
         {guided ? <Guided {...props} /> : <Full {...props} />}

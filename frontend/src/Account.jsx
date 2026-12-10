@@ -1,39 +1,6 @@
 import { useEffect, useState } from "react";
 import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 
-export function Sheet({ title, onClose, children }) {
-  useEffect(() => {
-    const onKey = (event) => { if (event.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="sheet-back" onMouseDown={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
-        <div className="sheet-head">
-          <h3>{title}</h3>
-          <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/* Shown once, right after the first sign-in in this browser */
-export function Welcome({ user, onClose, onDefaults }) {
-  const first = (user?.name || "").split(" ")[0];
-  return (
-    <Sheet title={first ? `Welcome, ${first}` : "Welcome"} onClose={onClose}>
-      <p className="sheet-note">Jobs you save now go to My projects. Set your usual answers once, and every new job starts from them.</p>
-      <div className="sheet-actions">
-        <button className="cta big" type="button" onClick={onClose}>Got it</button>
-        <button className="text-button" type="button" onClick={onDefaults}>Set my usual answers</button>
-      </div>
-    </Sheet>
-  );
-}
-
 /* The answers a new job starts from */
 export function DefaultsForm({ model, preferences, onSaved }) {
   const [values, setValues] = useState(preferences);

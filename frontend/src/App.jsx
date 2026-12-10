@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Welcome } from "./Account.jsx";
 import { Check } from "./Check.jsx";
 import { Home } from "./Home.jsx";
 import { Projects } from "./Projects.jsx";
@@ -209,16 +208,12 @@ export function App() {
             onNewJob={newJob}
             onSignOut={signOut}
             focusDefaults={focusDefaults}
+            welcome={welcome}
+            onCloseWelcome={closeWelcome}
+            onDefaults={() => { closeWelcome(); setFocusDefaults((n) => n + 1); }}
           />
         ) : null}
       </main>
-      {welcome ? (
-        <Welcome
-          user={user}
-          onClose={closeWelcome}
-          onDefaults={() => { closeWelcome(); setFocusDefaults((n) => n + 1); navigate("/projects"); }}
-        />
-      ) : null}
       <footer>
         <div className="wrap">
           <p>PermitPulse is a student project for TECH-UB 24 at NYU, Fall 2026, by Daniyal Malik, Walter Kusuma, Allan You, Justin Sun and Jiayi Xu. It is not affiliated with the NYC Department of Buildings.</p>
