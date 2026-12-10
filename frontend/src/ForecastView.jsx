@@ -57,7 +57,7 @@ const addDays = (iso, days) => {
   return d;
 };
 
-export function ForecastView({ filing, start, result, inputs, demo }) {
+export function ForecastView({ filing, start, result, inputs }) {
   const daysRef = useRef(null);
   const fillRef = useRef(null);
   const pinRef = useRef(null);
@@ -122,9 +122,9 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
   }, [result, filing, start]);
 
   return (
-    <div className="fc" ref={boxRef} id={demo ? "demo_fc" : "fc"}>
+    <div className="fc" ref={boxRef} id="fc">
       <p className="kicker">Permit likely approved in</p>
-      <p className="days" ref={daysRef}>{demo ? <>0<small>days</small></> : null}</p>
+      <p className="days" ref={daysRef} />
       <p className="approval">around <strong>{longDate(result.approval_date)}</strong></p>
       <p className="range">Likely between <strong>{result.low_days} and {result.high_days} days</strong></p>
       <div className={"decision " + result.decision} ref={decisionRef}>
@@ -149,7 +149,7 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
         <li><i className="sw-pin" />Day work starts<b>{shortDate(start)}</b></li>
         <li hidden={spare >= 0}><i className="sw-gap" />A booked crew would sit idle<b>{dayCount(Math.max(0, -spare))}</b></li>
       </ul>
-      {demo || !result.drivers?.length ? null : (
+      {!result.drivers?.length ? null : (
         <details className="drivers">
           <summary>Why {dayCount(result.days)}?</summary>
           <p>A typical filing takes {dayCount(result.typical_days)}. Your answers change that:</p>
@@ -163,12 +163,8 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
           </ul>
         </details>
       )}
-      {demo ? null : (
-        <>
-          <p className="live">Change any answer and this updates.</p>
-          <p className="fine">An estimate, not a promise.</p>
-        </>
-      )}
+      <p className="live">Change any answer and this updates.</p>
+      <p className="fine">An estimate, not a promise.</p>
     </div>
   );
 }

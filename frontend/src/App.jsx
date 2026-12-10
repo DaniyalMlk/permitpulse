@@ -3,7 +3,6 @@ import { Check } from "./Check.jsx";
 import { Home } from "./Home.jsx";
 import { Projects } from "./Projects.jsx";
 import { SignIn } from "./SignIn.jsx";
-import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate, takeDraft } from "./dates.js";
 import { Link, navigate, usePath } from "./router.jsx";
 
@@ -87,11 +86,12 @@ export function App() {
         window.history.replaceState({}, "", window.location.pathname);
       }
 
-      const demoInputs = { ...starting, "Filing Review Type": "Standard Plan Examination", "Job Type": "New Building", "Estimated Cost": 2500000, "log Floor Area": 12000 };
+      // The landing page's example: kitchen and bath renovation in Brooklyn, plans checked by a city examiner
+      const demoInputs = { ...starting, "Job Type": "Alteration", "Filing Review Type": "Standard Plan Examination", "Borough": "Brooklyn", "Estimated Cost": 60000, "log Floor Area": 900, "Job Description": "Interior renovation of apartment, new kitchen and bathroom." };
       const filing = isoDate(0);
       const start = isoDate(60);
       const [ok, demoResult] = await forecast(filing, start, demoInputs);
-      if (ok && !cancel) setTimeout(() => setDemo({ filing, start, result: demoResult, inputs: demoInputs }), motion ? 700 : 0);
+      if (ok && !cancel) setDemo(demoResult);
     })();
     return () => { cancel = true; };
   }, []);
