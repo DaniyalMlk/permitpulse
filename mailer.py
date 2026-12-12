@@ -32,17 +32,43 @@ def delivery_mode():
 
 
 def send_reset_email(to_email, link):
+    send_email(
+        to_email,
+        link,
+        "Reset your PermitPulse password",
+        "We received a request to reset your PermitPulse password.\n\n"
+        "Open this link to choose a new password. It expires in one hour and works once:\n\n"
+        f"{link}\n\n"
+        "If you did not ask for this, you can ignore this email.\n",
+        "reset",
+    )
+
+
+def send_verification_email(to_email, link):
+    send_email(
+        to_email,
+        link,
+        "Verify your PermitPulse email",
+        "Confirm this email address to finish creating your PermitPulse account.\n\n"
+        "Open this link to verify it. It expires in 24 hours and works once:\n\n"
+        f"{link}\n\n"
+        "If you did not create an account, you can ignore this email.\n",
+        "verify",
+    )
+
+
+def send_email(to_email, link, subject, body, prefix):
     mode = delivery_mode()
     if mode == "smtp":
-        _send_smtp(to_email, link)
+        _send_smtp(to_email, subject, body)
         return
     if mode == "dev-file":
-        _write_dev_file(to_email, link)
+        _write_dev_file(to_email, link, prefix)
         return
     raise RuntimeError("Email delivery is not configured.")
 
 
-def _send_smtp(to_email, link):
+def _send_smtp(to_email, subject, body):
     host = os.environ["SMTP_HOST"].strip()
     port = int(os.environ.get("SMTP_PORT", "587"))
     username = os.environ.get("SMTP_USERNAME", "")
@@ -54,15 +80,10 @@ def _send_smtp(to_email, link):
     use_tls = os.environ.get("SMTP_USE_TLS", "true").strip().lower() not in {"0", "false", "no"}
 
     message = EmailMessage()
-    message["Subject"] = "Reset your PermitPulse password"
+    message["Subject"] = subject
     message["From"] = sender
     message["To"] = to_email
-    message.set_content(
-        "We received a request to reset your PermitPulse password.\n\n"
-        "Open this link to choose a new password. It expires in one hour and works once:\n\n"
-        f"{link}\n\n"
-        "If you did not ask for this, you can ignore this email.\n"
-    )
+    message.set_content(body)
 
     if use_ssl:
         smtp = smtplib.SMTP_SSL(host, port, timeout=20)
@@ -78,9 +99,9 @@ def _send_smtp(to_email, link):
         smtp.quit()
 
 
-def _write_dev_file(to_email, link):
+def _write_dev_file(to_email, link, prefix):
     DEV_MAILBOX.mkdir(exist_ok=True)
-    path = DEV_MAILBOX / f"reset-{time.time_ns()}.txt"
+    path = DEV_MAILBOX / f"{prefix}-{time.time_ns()}.txt"
     path.write_text(
         "PermitPulse development mailbox. This file is not created in production.\n"
         f"To: {to_email}\n"
