@@ -56,7 +56,7 @@ npm run dev
 
 Open the Vite address, http://127.0.0.1:5173. The page talks to Flask through `/api`, which Vite forwards to http://127.0.0.1:5000. The forecast works without a database. Accounts, saved projects, and the database sample need `DATABASE_URL`.
 
-For local password-reset links, set `EMAIL_DELIVERY=dev-file`. The link is written to `dev_mailbox/` and is not emailed. Production needs the SMTP variables below instead. `APP_ENV` should stay unset for local HTTP.
+New accounts stay signed out until the email is verified. For local verification and password-reset links, set `EMAIL_DELIVERY=dev-file`. The link is written to `dev_mailbox/` and is not emailed. Production needs the SMTP variables below instead. `APP_ENV` should stay unset for local HTTP.
 
 `npm run build` writes `frontend/dist`. Flask serves that build at http://127.0.0.1:5000, which is what the Docker image does.
 
@@ -67,5 +67,5 @@ For local password-reset links, set `EMAIL_DELIVERY=dev-file`. The link is writt
 3. App service → Variables: `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`.
 4. App service → Settings → Networking → Generate Domain.
 5. For accounts: set `APP_ENV=production` and `SESSION_SECRET` to a random string of at least 32 characters (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Never commit it.
-6. To email password resets: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `APP_BASE_URL` (the public site URL, no trailing slash). `SMTP_USE_TLS` defaults to true. Set `SMTP_USE_SSL=true` for port 465.
+6. To email verification and password-reset links: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, and `APP_BASE_URL` (the public site URL, no trailing slash). `SMTP_USE_TLS` defaults to true. Set `SMTP_USE_SSL=true` for port 465.
 7. Older Google and GitHub accounts still sign in through the existing API routes if `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET` are set. The page no longer shows those buttons.

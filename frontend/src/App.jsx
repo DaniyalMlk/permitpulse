@@ -8,12 +8,13 @@ import { Profile } from "./Profile.jsx";
 import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { ResetPassword } from "./ResetPassword.jsx";
 import { Signup } from "./Signup.jsx";
+import { VerifyEmail } from "./VerifyEmail.jsx";
 import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate } from "./dates.js";
 
-function resetTokenFromLocation() {
+function linkToken(route) {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
-  if (path !== "/reset-password") return null;
+  if (path !== route) return null;
   const query = new URLSearchParams(window.location.search).get("token");
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
   return query || hash || "";
@@ -40,7 +41,8 @@ export function App() {
   const [accountError, setAccountError] = useState("");
   const [accountNote, setAccountNote] = useState("");
   const [authIntent, setAuthIntent] = useState(null);
-  const [resetToken, setResetToken] = useState(resetTokenFromLocation);
+  const [resetToken, setResetToken] = useState(() => linkToken("/reset-password"));
+  const [verifyToken, setVerifyToken] = useState(() => linkToken("/verify-email"));
   const resultRef = useRef(null);
   const latest = useRef(0);
   const timer = useRef(null);
@@ -462,7 +464,7 @@ export function App() {
           </div>
         </section>
       </main>
-      {resetToken === null && panel === "account" ? (
+      {resetToken === null && verifyToken === null && panel === "account" ? (
         <AccountMenu
           user={user}
           onClose={closePanel}
@@ -474,7 +476,7 @@ export function App() {
           onSignOut={signOut}
         />
       ) : null}
-      {resetToken === null && panel === "login" ? (
+      {resetToken === null && verifyToken === null && panel === "login" ? (
         <Login
           onClose={closePanel}
           onSignup={() => setPanel("signup")}
@@ -482,20 +484,19 @@ export function App() {
           onSuccess={afterAuth}
         />
       ) : null}
-      {resetToken === null && panel === "signup" ? (
+      {resetToken === null && verifyToken === null && panel === "signup" ? (
         <Signup
           onClose={closePanel}
           onLogin={() => setPanel("login")}
-          onSuccess={afterAuth}
         />
       ) : null}
-      {resetToken === null && panel === "forgot" ? (
+      {resetToken === null && verifyToken === null && panel === "forgot" ? (
         <ForgotPassword
           onClose={closePanel}
           onLogin={() => setPanel("login")}
         />
       ) : null}
-      {resetToken === null && panel === "profile" ? (
+      {resetToken === null && verifyToken === null && panel === "profile" ? (
         <Profile
           user={user}
           onClose={closePanel}
@@ -506,7 +507,7 @@ export function App() {
           onUnauthorized={sessionExpired}
         />
       ) : null}
-      {resetToken === null && panel === "preferences" ? (
+      {resetToken === null && verifyToken === null && panel === "preferences" ? (
         <PreferencesPanel
           model={model}
           user={user}
@@ -520,7 +521,7 @@ export function App() {
           onUnauthorized={sessionExpired}
         />
       ) : null}
-      {resetToken === null && panel === "projects" ? (
+      {resetToken === null && verifyToken === null && panel === "projects" ? (
         <ProjectsPanel
           user={user}
           projects={projects}
@@ -546,6 +547,17 @@ export function App() {
           onClose={() => { window.history.replaceState({}, "", "/"); setResetToken(null); }}
           onLogin={() => { window.history.replaceState({}, "", "/"); setResetToken(null); setPanel("login"); }}
           onSessionCleared={clearResetSession}
+        />
+      ) : null}
+      {verifyToken !== null ? (
+        <VerifyEmail
+          token={verifyToken}
+          onClose={() => { window.history.replaceState({}, "", "/"); setVerifyToken(null); }}
+          onSuccess={(account) => {
+            window.history.replaceState({}, "", "/");
+            setVerifyToken(null);
+            afterAuth(account);
+          }}
         />
       ) : null}
       <footer>

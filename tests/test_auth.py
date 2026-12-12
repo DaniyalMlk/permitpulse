@@ -46,7 +46,7 @@ def database():
 
     def clear_mailbox():
         if DEV_MAILBOX.exists():
-            for path in DEV_MAILBOX.glob("reset-*.txt"):
+            for path in DEV_MAILBOX.glob("*.txt"):
                 path.unlink()
 
     wipe()
@@ -60,6 +60,21 @@ def new_email():
     return f"pp-auth-test-{uuid.uuid4().hex}@example.com"
 
 
+def mailbox_token(prefix, email):
+    from mailer import DEV_MAILBOX
+    wanted = f"To: {email.strip().lower()}"
+    match = None
+    for path in sorted(DEV_MAILBOX.glob(f"{prefix}-*.txt")):
+        text = path.read_text(encoding="utf-8")
+        if wanted in text:
+            match = text
+    assert match, f"expected a {prefix} email for {email}"
+    line = next(item for item in match.splitlines() if item.startswith("Link: "))
+    token = line.split("#token=", 1)[1].strip()
+    assert token
+    return token
+
+
 def signup(client, email=None, name="Test User", password="password1"):
     address = email or new_email()
     response = client.post("/api/auth/signup", json={
@@ -68,7 +83,10 @@ def signup(client, email=None, name="Test User", password="password1"):
         "password": password,
         "confirm_password": password,
     })
-    return response, address
+    assert response.status_code == 201, response.get_data(as_text=True)
+    token = mailbox_token("verify", address)
+    verified = client.post("/api/auth/verify-email", json={"token": token})
+    return verified, address
 
 
 def csrf_header(payload):
@@ -117,6 +135,8 @@ def test_routes_are_registered_once(flask_app):
         ("/api/auth/logout", "POST"),
         ("/api/auth/forgot-password", "POST"),
         ("/api/auth/reset-password", "POST"),
+        ("/api/auth/verify-email", "POST"),
+        ("/api/auth/resend-verification", "POST"),
         ("/api/me", "GET"),
         ("/api/profile", "GET"),
         ("/api/profile", "PATCH"),
@@ -125,6 +145,7 @@ def test_routes_are_registered_once(flask_app):
         ("/api/projects", "GET"),
         ("/api/preferences", "PUT"),
         ("/reset-password", "GET"),
+        ("/verify-email", "GET"),
     ):
         assert route in seen
 
@@ -132,8 +153,10 @@ def test_routes_are_registered_once(flask_app):
 def test_homepage_and_reset_link_serve_the_app(client):
     home = client.get("/")
     reset = client.get("/reset-password")
+    verify = client.get("/verify-email")
     assert reset.status_code == home.status_code
     assert reset.data == home.data
+    assert verify.data == home.data
     if home.status_code == 200:
         assert b'id="root"' in home.data
 
@@ -211,7 +234,7 @@ def test_production_session_secret_is_required(monkeypatch):
 
 def test_signup_login_logout_and_me(client, database):
     created, address = signup(client, email=f"PP-Auth-Test-{uuid.uuid4().hex}@Example.com", name="Ada Lovelace")
-    assert created.status_code == 201
+    assert created.status_code == 200
     account = created.get_json()
     assert account["name"] == "Ada Lovelace"
     assert account["email"] == address.lower()
@@ -254,7 +277,7 @@ def test_duplicate_email_is_rejected(client, database):
 
 def test_projects_belong_to_one_account(client, flask_app, database):
     first, _ = signup(client, name="First")
-    assert first.status_code == 201
+    assert first.status_code == 200
     owner = first.get_json()
     blocked = client.post("/api/projects", json=project_body("Shed job"))
     assert blocked.status_code == 403
@@ -267,7 +290,7 @@ def test_projects_belong_to_one_account(client, flask_app, database):
     assert forecast.status_code == 200
     other = flask_app.test_client()
     second, _ = signup(other, name="Second")
-    assert second.status_code == 201
+    assert second.status_code == 200
     stranger = second.get_json()
     assert other.get("/api/projects").get_json() == []
     missing = other.put(
@@ -392,6 +415,95 @@ def test_expired_reset_token_is_rejected(client, database):
     })
     assert response.status_code == 400
     assert response.get_json()["error"] == "That reset link is invalid or has expired."
+
+
+def test_signup_stays_signed_out_until_the_email_is_verified(client, database):
+    address = new_email()
+    created = client.post("/api/auth/signup", json={
+        "name": "Needs Verify",
+        "email": address,
+        "password": "password1",
+        "confirm_password": "password1",
+    })
+    assert created.status_code == 201
+    assert "csrf_token" not in created.get_json()
+    assert client.get("/api/me").status_code == 401
+    wrong = client.post("/api/auth/login", json={"email": address, "password": "wrong-password1"})
+    assert wrong.status_code == 401
+    assert wrong.get_json()["error"] == "Invalid email or password."
+    blocked = client.post("/api/auth/login", json={"email": address, "password": "password1"})
+    assert blocked.status_code == 403
+    assert blocked.get_json()["code"] == "unverified"
+    token = mailbox_token("verify", address)
+    assert token not in created.get_data(as_text=True)
+    verified = client.post("/api/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200
+    assert verified.get_json()["email"] == address
+    assert client.get("/api/me").status_code == 200
+    used = client.post("/api/auth/verify-email", json={"token": token})
+    assert used.status_code == 400
+    with database() as conn:
+        stored = conn.execute(
+            "select email_verified_at is not null from users where email = %s",
+            (address,),
+        ).fetchone()
+    assert stored[0] is True
+
+
+def test_resend_verification_does_not_reveal_the_account(client, database):
+    address = new_email()
+    client.post("/api/auth/signup", json={
+        "name": "Needs Verify",
+        "email": address,
+        "password": "password1",
+        "confirm_password": "password1",
+    })
+    missing = new_email()
+    again = client.post("/api/auth/resend-verification", json={"email": address})
+    unknown = client.post("/api/auth/resend-verification", json={"email": missing})
+    assert again.status_code == unknown.status_code == 200
+    assert again.get_json() == unknown.get_json()
+    assert "token" not in again.get_json()
+    from mailer import DEV_MAILBOX
+    sent = [path.read_text(encoding="utf-8") for path in DEV_MAILBOX.glob("verify-*.txt")]
+    assert any(f"To: {address}" in text for text in sent)
+    assert all(f"To: {missing}" not in text for text in sent)
+
+
+def test_expired_verification_token_is_rejected(client, database):
+    address = new_email()
+    client.post("/api/auth/signup", json={
+        "name": "Needs Verify",
+        "email": address,
+        "password": "password1",
+        "confirm_password": "password1",
+    })
+    with database() as conn:
+        user_id = conn.execute("select id from users where email = %s", (address,)).fetchone()[0]
+        conn.execute(
+            "update email_verification_tokens set expires_at = now() - interval '2 hours' where user_id = %s",
+            (user_id,),
+        )
+    token = mailbox_token("verify", address)
+    response = client.post("/api/auth/verify-email", json={"token": token})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "That verification link is invalid or has expired."
+    assert client.post("/api/auth/login", json={"email": address, "password": "password1"}).status_code == 403
+
+
+def test_signup_without_email_delivery_creates_no_account(client, database, monkeypatch):
+    monkeypatch.setattr("auth.delivery_mode", lambda: None)
+    address = new_email()
+    response = client.post("/api/auth/signup", json={
+        "name": "No Mail",
+        "email": address,
+        "password": "password1",
+        "confirm_password": "password1",
+    })
+    assert response.status_code == 503
+    with database() as conn:
+        row = conn.execute("select id from users where email = %s", (address,)).fetchone()
+    assert row is None
 
 
 def test_oauth_rows_survive_the_migration(database):
