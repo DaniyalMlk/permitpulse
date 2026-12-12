@@ -41,7 +41,7 @@ export const PLAIN = {
   "Borough": { question: "Which borough is the building in?" },
   "Job Description": {
     question: "Describe the work",
-    hint: "One or two sentences about the work. reno and renovation are read the same way. Optional, but it makes the forecast sharper.",
+    hint: "One or two sentences about the work. reno and renovation are read the same way.",
     placeholder: "e.g. Interior renovation of a 2-bedroom apartment, new kitchen and bathroom, no change in use",
   },
   "log Floor Area": { question: "How much floor area does the work cover?", hint: "In square feet. A rough number is fine." },

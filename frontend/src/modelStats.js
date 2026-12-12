@@ -14,10 +14,6 @@ function thousands(value) {
   return Math.round(Number(value)).toLocaleString("en-US");
 }
 
-function money(value) {
-  return `$${thousands(Math.round(Number(value) / 1000) * 1000)}`;
-}
-
 // Turns model_v2/scores.json (copied from the model repo) into the sentences
 // the page and the downloaded report both use.
 export function scoreCopy(scores) {
@@ -30,7 +26,6 @@ export function scoreCopy(scores) {
   const list = (pick) => rows.map(([name, row]) => `${name} ${pick(row)}`).join(", ");
   const total = scores.train_filings + scores.test_filings;
   const guessDays = Math.round(scores.baseline_days);
-  const saved = scores.dollars_saved_per_job_vs_v1 || [0, 0];
   return {
     total: thousands(total),
     test: thousands(scores.test_filings),
@@ -46,10 +41,7 @@ export function scoreCopy(scores) {
       `Average miss: ${list((row) => day(row.mae))}.`,
       `Size of the miss (RMSE): ${list((row) => day(row.rmse))}.`,
       `Share of the variation explained (R²): ${list((row) => r2(row.r2))}.`,
-      `Right book-or-wait call when work starts 90 days after filing: ${list((row) => pct(row.right_call_start_90d))}.`,
-      `Idle crew days if the crew is booked for the forecast day: ${list((row) => day(row.idle_crew_days))}.`,
       `The likely range held the real wait for ${pct(scores.range_80_coverage)} of those test filings. A typical range was ${Math.round(scores.range_80_median_width_days)} days wide.`,
-      `An idle crew costs about $2,000 to $8,000 a day. ${Number(scores.idle_crew_days_saved_per_job_vs_v1).toFixed(1)} fewer idle days than the first model is about ${money(saved[0])} to ${money(saved[1])} a job.`,
       "Filing year is left out on purpose. A filing only enters this data once its permit is issued, so the newest years are missing their slowest jobs.",
     ],
     fine: `This is an estimate, not a promise. On ${thousands(scores.test_filings)} filings it had never seen, the wait was off by about ${Math.round(scores.metrics.v2.mae)} days on average, and the likely range held the real wait ${pct(scores.range_80_coverage)} of the time.`,

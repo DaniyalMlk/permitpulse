@@ -106,10 +106,10 @@
   .decision.wait .icon { background: var(--ink); color: var(--caution); }
 
   /* First time a forecast appears: the bar fills, then the start marker, the stripes and the decision come in */
-  .fc .pin, .fc .gap, .fc .key, .fc .decision, .fc .drivers { opacity: 0; translate: 0 6px; }
+  .fc .pin, .fc .gap, .fc .key, .fc .decision { opacity: 0; translate: 0 6px; }
   .fc.shown .pin { opacity: 1; translate: none; transition: opacity 0.4s 0.6s, translate 0.4s 0.6s, left 0.6s var(--ease); }
   .fc.shown .gap { opacity: 1; translate: none; transition: opacity 0.4s 0.85s, left 0.6s var(--ease), width 0.6s var(--ease); }
-  .fc.shown .key, .fc.shown .decision, .fc.shown .drivers { opacity: 1; translate: none; transition: opacity 0.35s 1s, translate 0.35s 1s; }
+  .fc.shown .key, .fc.shown .decision { opacity: 1; translate: none; transition: opacity 0.35s 1s, translate 0.35s 1s; }
 
   /* ---------- Page load: the headline goes up line by line, then the posted forecast ---------- */
   @keyframes rise { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
@@ -182,15 +182,6 @@
   .sw-band { width: 20px; height: 14px; border-radius: 999px; background: rgba(29, 58, 42, 0.18); }
   .range { margin-top: 2px; font-size: 15px; color: var(--muted); }
   .range strong { color: var(--ink); }
-  .drivers { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .drivers h4 { margin: 0; font-size: 15px; }
-  .drivers p { margin: 2px 0 10px; font-size: 13.5px; color: var(--muted); }
-  .drivers ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; }
-  .drivers li { display: flex; justify-content: space-between; gap: 12px; }
-  .drivers b { flex: none; font-variant-numeric: tabular-nums; }
-  .drivers .up { color: #8a5a00; }
-  .drivers .down { color: #2f7a4b; }
-
   /* Special inspections: − 0 + */
   .stepper { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px; background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r-input); }
   .stepper button { flex: none; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--tint); color: var(--ink); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; transition: background 0.15s, scale 0.1s; }

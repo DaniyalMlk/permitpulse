@@ -52,6 +52,23 @@ def error_message(error):
     return message if message.endswith(".") else "Check the form and try again."
 
 
+def verification_ready(conn):
+    row = conn.execute(
+        """
+        select
+            exists (
+                select 1 from information_schema.columns
+                where table_schema = 'public' and table_name = 'users' and column_name = 'email_verified_at'
+            )
+            and exists (
+                select 1 from information_schema.tables
+                where table_schema = 'public' and table_name = 'email_verification_tokens'
+            )
+        """
+    ).fetchone()
+    return bool(row and row[0])
+
+
 def auth_schema_ready(conn):
     row = conn.execute(
         """
@@ -77,6 +94,8 @@ def connect():
         conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
         if not auth_schema_ready(conn):
             conn.execute((HERE / "db" / "migrations" / "001_email_password_auth.sql").read_text(encoding="utf-8"))
+        if not verification_ready(conn):
+            conn.execute((HERE / "db" / "migrations" / "002_email_verification.sql").read_text(encoding="utf-8"))
         yield conn
 
 
@@ -107,6 +126,12 @@ def page():
 @app.get("/reset-password")
 @app.get("/reset-password/")
 def reset_password_page():
+    return page()
+
+
+@app.get("/verify-email")
+@app.get("/verify-email/")
+def verify_email_page():
     return page()
 
 

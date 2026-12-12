@@ -1,5 +1,6 @@
 import { PLAIN, optionText } from "./copy.js";
-import { dayCount, longDate, shortDate } from "./dates.js";
+import { dayCount, isoFromDate, longDate, shortDate, toDate } from "./dates.js";
+import { calendarGap, gapLine, rangeIsValid, rangeText, riskCopy } from "./forecastCopy.js";
 import { scoreCopy } from "./modelStats.js";
 
 const PAGE_W = 612;
@@ -15,8 +16,6 @@ const MUTED = [0.357, 0.396, 0.365];
 const SOFT = [0.788, 0.827, 0.784];
 const CAUTION = [0.957, 0.769, 0.188];
 const LINE = [0.851, 0.867, 0.824];
-const SLOW = [0.541, 0.353, 0];
-const FAST = [0.184, 0.478, 0.294];
 
 const EXPLAIN = {
   "Job Type": "The kind of work. A new building or a demolition usually waits longer than an ordinary alteration.",
@@ -129,7 +128,7 @@ function buildPdf(report) {
   }
 
   ensure(86);
-  drawText(commands, "Likely wait", MARGIN, y, 11, false, MUTED);
+  drawText(commands, "Median estimate", MARGIN, y, 11, false, MUTED);
   y -= 40;
   drawText(commands, report.days, MARGIN, y, 32, true, FENCE);
   commands.push(`${rgb(CAUTION)} rg`, `${MARGIN} ${(y - 8).toFixed(2)} 42 3 re f`);
@@ -141,7 +140,7 @@ function buildPdf(report) {
   drawText(commands, report.dates, MARGIN, y, 10, false, MUTED);
   y -= 18;
 
-  const calloutLines = [report.decision, report.chance];
+  const calloutLines = [report.decision, report.detail];
   const calloutWrapped = calloutLines.flatMap((line, index) => wrap(line, index === 0 ? 12 : 10, width - 32).map((text) => ({ text, first: index === 0 })));
   const calloutH = 22 + calloutWrapped.length * 15;
   ensure(calloutH);
@@ -161,7 +160,7 @@ function buildPdf(report) {
   }
   y = calloutBottom - 16;
 
-  for (const text of [report.range, report.typical]) {
+  for (const text of [report.range, report.gap]) {
     const lines = wrap(text, 11, width);
     ensure(lines.length * 15 + 4);
     for (const line of lines) {
@@ -169,20 +168,6 @@ function buildPdf(report) {
       y -= 15;
     }
     y -= 4;
-  }
-
-  if (report.drivers.length) {
-    ensure(36);
-    y -= 10;
-    drawText(commands, "What moves this forecast", MARGIN, y, 13, true, FENCE);
-    commands.push(`${rgb(CAUTION)} rg`, `${MARGIN} ${(y - 6).toFixed(2)} 36 2.5 re f`);
-    y -= 22;
-    for (const driver of report.drivers) {
-      ensure(16);
-      drawText(commands, driver.label, MARGIN, y, 11, true, driver.days > 0 ? SLOW : FAST);
-      drawText(commands, driver.title, MARGIN + driver.label.length * 6.2 + 10, y, 11, false, INK);
-      y -= 16;
-    }
   }
 
   if (report.score) {
@@ -285,32 +270,28 @@ function questionTitle(name) {
   return name;
 }
 
+function plusIso(iso, days) {
+  const date = toDate(iso);
+  date.setDate(date.getDate() + days);
+  return isoFromDate(date);
+}
+
 export function buildReport({ filing, start, inputs, result, projectName, modelInputs, scores }) {
-  const spare = Math.round((new Date(`${start}T00:00`) - new Date(`${result.approval_date}T00:00`)) / 864e5);
-  const book = result.decision === "book";
-  const chance = result.chance_ready <= 0.1
-    ? "Less than a 10% chance"
-    : result.chance_ready >= 0.9
-      ? "More than a 90% chance"
-      : `About a ${Math.round(result.chance_ready * 20) * 5}% chance`;
+  const gap = calendarGap(result.approval_date, start);
+  const valid = rangeIsValid(result.low_days, result.days, result.high_days);
+  const highGap = valid ? calendarGap(plusIso(filing, result.high_days), start) : 0;
+  const risk = riskCopy(gap, valid, highGap);
   return {
-    tone: book ? "book" : "wait",
+    tone: gap > 0 ? "wait" : "book",
     project: projectName ? `Project: ${projectName}` : "This report uses the answers currently in the calculator.",
-    dates: `Filed ${shortDate(filing)}. Work would start ${shortDate(start)}.`,
+    dates: `Filed ${shortDate(filing)}. Planned start ${shortDate(start)}.`,
     days: dayCount(result.days),
-    when: `around ${longDate(result.approval_date)}`,
-    range: `Likely range: ${result.low_days} to ${result.high_days} days. On similar filings, about 8 in 10 fell in that span.`,
-    chance: `${chance} the permit is approved by the day work starts.`,
-    decision: book
-      ? `Book the crew for ${longDate(start)}. The permit should be approved about ${dayCount(Math.max(spare, 0))} before that day.`
-      : `Wait to book the crew. The permit likely comes ${dayCount(Math.max(-spare, 0))} after ${longDate(start)}.`,
-    typical: `A typical filing took about ${dayCount(result.typical_days)}. These lines are how far this job moves from that.`,
-    drivers: (result.drivers || []).map((driver) => ({
-      days: driver.days,
-      label: `${driver.days > 0 ? "+" : "-"}${dayCount(Math.abs(driver.days))}`,
-      title: questionTitle(driver.name),
-    })),
-    answers: modelInputs.map((input) => ({
+    when: longDate(result.approval_date),
+    range: rangeText(result.low_days, result.days, result.high_days),
+    gap: gapLine(gap),
+    decision: risk.title,
+    detail: risk.detail,
+    answers: modelInputs.filter((input) => input.type !== "text" || String(inputs[input.name] || "").trim()).map((input) => ({
       title: questionTitle(input.name),
       value: answerLine(input.name, inputs[input.name]),
       explain: EXPLAIN[input.name] || "",
@@ -328,19 +309,13 @@ export function reportText(report) {
     report.project,
     report.dates,
     "",
-    `Likely wait: ${report.days}, ${report.when}.`,
+    `Median estimate: ${report.days}, ${report.when}.`,
     report.range,
-    report.chance,
+    report.gap,
     report.decision,
-    "",
-    report.typical,
+    report.detail,
     "",
   ];
-  if (report.drivers.length) {
-    lines.push("What moves this forecast", "");
-    for (const driver of report.drivers) lines.push(`${driver.label}  ${driver.title}`);
-    lines.push("");
-  }
   if (report.score) {
     lines.push(report.score.title, "");
     for (const line of report.score.lines) lines.push(line);
@@ -388,25 +363,16 @@ function documentXml(report) {
     ].join("")),
     paragraph(run(report.project, { size: 20, color: "5B655D" }), { before: 200, after: 40 }),
     paragraph(run(report.dates, { size: 20, color: "5B655D" }), { before: 0, after: 160 }),
-    paragraph(run("Likely wait", { size: 20, color: "5B655D" }), { before: 80, after: 0 }),
+    paragraph(run("Median estimate", { size: 20, color: "5B655D" }), { before: 80, after: 0 }),
     paragraph(run(report.days, { bold: true, size: 56, color: "1D3A2A" }), { before: 0, after: 0 }),
     paragraph(run(report.when, { size: 24, color: "121612" }), { before: 40, after: 160 }),
     shadedTable(book ? "1D3A2A" : "F4C430", [
       paragraph(run(report.decision, { bold: true, size: 22, color: book ? "F3F4EE" : "121612" }), { before: 0, after: 60 }),
-      paragraph(run(report.chance, { size: 20, color: book ? "C9D3C8" : "121612" }), { before: 0, after: 0 }),
+      paragraph(run(report.detail, { size: 20, color: book ? "C9D3C8" : "121612" }), { before: 0, after: 0 }),
     ].join("")),
     paragraph(run(report.range, { size: 22, color: "121612" }), { before: 200, after: 60 }),
-    paragraph(run(report.typical, { size: 22, color: "121612" }), { before: 0, after: 160 }),
+    paragraph(run(report.gap, { size: 22, color: "121612" }), { before: 0, after: 160 }),
   ];
-  if (report.drivers.length) {
-    parts.push(paragraph(run("What moves this forecast", { bold: true, size: 26, color: "1D3A2A" }), { before: 200, after: 80 }));
-    for (const driver of report.drivers) {
-      parts.push(paragraph([
-        run(driver.label, { bold: true, size: 22, color: driver.days > 0 ? "8A5A00" : "2F7A4B" }),
-        run(`   ${driver.title}`, { size: 22, color: "121612" }),
-      ].join(""), { before: 40, after: 40 }));
-    }
-  }
   if (report.score) {
     parts.push(paragraph(run(report.score.title, { bold: true, size: 26, color: "1D3A2A" }), { before: 240, after: 80 }));
     for (const line of report.score.lines) {

@@ -5,17 +5,18 @@ import { ForecastView } from "./ForecastView.jsx";
 import { ForgotPassword } from "./ForgotPassword.jsx";
 import { Login } from "./Login.jsx";
 import { Profile } from "./Profile.jsx";
-import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { ResetPassword } from "./ResetPassword.jsx";
 import { Signup } from "./Signup.jsx";
+import { VerifyEmail } from "./VerifyEmail.jsx";
 import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate } from "./dates.js";
 import { scoreCopy } from "./modelStats.js";
 import { buildReport, downloadReport, reportFile, reportText } from "./report.js";
 
-function resetTokenFromLocation() {
+function linkToken(route) {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
-  if (path !== "/reset-password") return null;
+  if (path !== route) return null;
   const query = new URLSearchParams(window.location.search).get("token");
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
   return query || hash || "";
@@ -28,7 +29,6 @@ export function App() {
   const [values, setValues] = useState(null);
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
-  const [conflicts, setConflicts] = useState([]);
   const [result, setResult] = useState(null);
   const [demo, setDemo] = useState(null);
   const [rows, setRows] = useState([]);
@@ -43,7 +43,8 @@ export function App() {
   const [accountError, setAccountError] = useState("");
   const [accountNote, setAccountNote] = useState("");
   const [authIntent, setAuthIntent] = useState(null);
-  const [resetToken, setResetToken] = useState(resetTokenFromLocation);
+  const [resetToken, setResetToken] = useState(() => linkToken("/reset-password"));
+  const [verifyToken, setVerifyToken] = useState(() => linkToken("/verify-email"));
   const [sharing, setSharing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -137,24 +138,14 @@ export function App() {
     if (mine !== latest.current) return false;
     setError(ok ? "" : forecastResult.error || "Check the form and try again.");
     if (!ok) return false;
-    setConflicts(forecastResult.conflicts || []);
     setResult({ filing, start, result: forecastResult, inputs });
     return true;
   }
 
   useEffect(() => {
-    if (!values) return undefined;
+    if (!live || !values) return undefined;
     clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      if (live) {
-        update();
-        return;
-      }
-      const mine = ++latest.current;
-      const [ok, forecastResult] = await forecast(filingDate, startDate, inputsFor(values));
-      if (mine !== latest.current || !ok) return;
-      setConflicts(forecastResult.conflicts || []);
-    }, 300);
+    timer.current = setTimeout(() => update(), 250);
     return () => clearTimeout(timer.current);
   }, [values, filingDate, startDate, live]);
 
@@ -341,7 +332,6 @@ export function App() {
       return;
     }
     setResult({ filing: filingDate, start: startDate, result: forecastResult, inputs });
-    setConflicts(forecastResult.conflicts || []);
     setLive(true);
     const report = buildReport({
       filing: filingDate,
@@ -415,7 +405,7 @@ export function App() {
           <div className="wrap">
             <div>
               <h1><span>Will your permit</span><span>be ready when</span><span>work starts?</span></h1>
-              <p className="lead">In New York City, work can't begin until the Department of Buildings approves your permit. Book a crew too early and you pay them to wait. Answer a few questions and we'll estimate when your permit will be approved.</p>
+              <p className="lead">PermitPulse estimates calendar days from a NYC DOB job filing to its first permit date. Compare that estimate with the day you want work to start. A first permit does not mean every approval required before construction can begin.</p>
               <div className="actions">
                 <a className="cta big" href="#tool">Check my dates</a>
                 <a className="link" href="#how">How it works</a>
@@ -423,18 +413,18 @@ export function App() {
             </div>
             <div className="posted" aria-live="polite">
               <span className="sticker">Example</span>
-              <p className="about">A $2.5 million new building, plans checked by a city examiner, filed today. Work is planned 60 days from now.</p>
-              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} inputs={demo.inputs} /> : (
+              <p className="about">Illustrative example. A $2.5 million new building, plans checked by a city examiner, filed today, with work planned 60 days out. The numbers are this model's estimate for that sample job, not your filing.</p>
+              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} /> : (
                 <div className="fc" id="demo_fc">
-                  <p className="kicker">Permit likely approved in</p>
+                  <p className="kicker">Estimated calendar days to first permit</p>
                   <p className="days">0<small>days</small></p>
                   <p className="approval">&nbsp;</p>
                   <div className="timeline"><div className="track" /><div className="fill" /><div className="gap" /><div className="pin" /></div>
                   <p className="filed">&nbsp;</p>
                   <ul className="key">
-                    <li><i className="sw-fill" />Waiting for the permit</li>
-                    <li><i className="sw-pin" />Day work starts<b /></li>
-                    <li><i className="sw-gap" />A booked crew would sit idle<b /></li>
+                    <li><i className="sw-fill" />Waiting for the first permit</li>
+                    <li><i className="sw-pin" />Planned start<b /></li>
+                    <li><i className="sw-gap" />Estimated difference<b /></li>
                   </ul>
                   <div className="decision" />
                 </div>
@@ -448,8 +438,8 @@ export function App() {
             <h2 className="section-title">How it works</h2>
             <ol className="steps">
               <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
-              <li><strong>We estimate the wait</strong>{scored ? scored.learned : "Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described."}</li>
-              <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start instead.</li>
+              <li><strong>We estimate the wait</strong>{scored ? `The model was trained on ${scored.total} NYC Department of Buildings job filings from 2019 to 2026. It estimates calendar days to the first permit date.` : "The model was trained on 533,354 NYC DOB job filings from 2019 to 2026. It estimates calendar days to the first permit date."}</li>
+              <li><strong>Compare the dates</strong>The result shows the median estimate, a 10th-to-90th-percentile range, and how that compares with your planned start. It does not tell you to book a crew.</li>
             </ol>
           </div>
         </section>
@@ -477,12 +467,7 @@ export function App() {
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
-                  <div id="job">{model && values ? (
-                    <>
-                      <DescriptionQuestion model={model} values={values} onChange={change} conflicts={conflicts} />
-                      <JobQuestions model={model} values={values} onChange={change} />
-                    </>
-                  ) : null}</div>
+                  <div id="job">{model && values ? <JobQuestions model={model} values={values} onChange={change} /> : null}</div>
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">3</span><h3>Size</h3></div>
@@ -502,7 +487,7 @@ export function App() {
               <section className="card result" aria-live="polite" ref={resultRef}>
                 <h3>Your forecast</h3>
                 {result ? (
-                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} scores={model?.scores} />
+                  <ForecastView filing={result.filing} start={result.start} result={result.result} />
                 ) : (
                   <div className="empty" id="waiting">
                     <p className="days">?<small>days</small></p>
@@ -533,14 +518,13 @@ export function App() {
                     </div>
                   ))}
                 </div>
-                {scored ? <ul className="score-list">{scored.lines.map((line) => <li key={line}>{line}</li>)}</ul> : (
-                  <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
-                )}
+                {scored ? <ul className="score-list">{scored.lines.map((line) => <li key={line}>{line}</li>)}</ul> : null}
+                <p>These figures are from the filings held out from training. Shorter is better on the average miss. They are not a guarantee for a new filing.</p>
               </div>
               <div className="sample">
                 <table>
                   <caption>A few filings from our database</caption>
-                  <thead><tr><th>Job filing</th><th>Job type</th><th className="num">Days to permit</th></tr></thead>
+                  <thead><tr><th>Job filing</th><th>Job type</th><th className="num">Calendar days to first permit</th></tr></thead>
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.job_filing_number}>
@@ -557,7 +541,7 @@ export function App() {
           </div>
         </section>
       </main>
-      {resetToken === null && panel === "account" ? (
+      {resetToken === null && verifyToken === null && panel === "account" ? (
         <AccountMenu
           user={user}
           onClose={closePanel}
@@ -569,7 +553,7 @@ export function App() {
           onSignOut={signOut}
         />
       ) : null}
-      {resetToken === null && panel === "login" ? (
+      {resetToken === null && verifyToken === null && panel === "login" ? (
         <Login
           onClose={closePanel}
           onSignup={() => setPanel("signup")}
@@ -577,20 +561,19 @@ export function App() {
           onSuccess={afterAuth}
         />
       ) : null}
-      {resetToken === null && panel === "signup" ? (
+      {resetToken === null && verifyToken === null && panel === "signup" ? (
         <Signup
           onClose={closePanel}
           onLogin={() => setPanel("login")}
-          onSuccess={afterAuth}
         />
       ) : null}
-      {resetToken === null && panel === "forgot" ? (
+      {resetToken === null && verifyToken === null && panel === "forgot" ? (
         <ForgotPassword
           onClose={closePanel}
           onLogin={() => setPanel("login")}
         />
       ) : null}
-      {resetToken === null && panel === "profile" ? (
+      {resetToken === null && verifyToken === null && panel === "profile" ? (
         <Profile
           user={user}
           onClose={closePanel}
@@ -601,7 +584,7 @@ export function App() {
           onUnauthorized={sessionExpired}
         />
       ) : null}
-      {resetToken === null && panel === "preferences" ? (
+      {resetToken === null && verifyToken === null && panel === "preferences" ? (
         <PreferencesPanel
           model={model}
           user={user}
@@ -615,7 +598,7 @@ export function App() {
           onUnauthorized={sessionExpired}
         />
       ) : null}
-      {resetToken === null && panel === "projects" ? (
+      {resetToken === null && verifyToken === null && panel === "projects" ? (
         <ProjectsPanel
           user={user}
           projects={projects}
@@ -641,6 +624,17 @@ export function App() {
           onClose={() => { window.history.replaceState({}, "", "/"); setResetToken(null); }}
           onLogin={() => { window.history.replaceState({}, "", "/"); setResetToken(null); setPanel("login"); }}
           onSessionCleared={clearResetSession}
+        />
+      ) : null}
+      {verifyToken !== null ? (
+        <VerifyEmail
+          token={verifyToken}
+          onClose={() => { window.history.replaceState({}, "", "/"); setVerifyToken(null); }}
+          onSuccess={(account) => {
+            window.history.replaceState({}, "", "/");
+            setVerifyToken(null);
+            afterAuth(account);
+          }}
         />
       ) : null}
       <footer>

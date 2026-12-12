@@ -15,7 +15,7 @@ import psycopg
 from flask import Blueprint, current_app, jsonify, redirect, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from mailer import delivery_mode, is_production, send_reset_email
+from mailer import delivery_mode, is_production, send_reset_email, send_verification_email
 
 auth_bp = Blueprint("auth", __name__)
 _connect = None
@@ -27,6 +27,10 @@ WINDOW_SECONDS = 15 * 60
 INVALID_LOGIN = "Invalid email or password."
 RESET_INVALID = "That reset link is invalid or has expired."
 RESET_SENT = "If an account exists for that email, we sent a password reset link."
+VERIFY_SENT = "Check your email for a verification link."
+VERIFY_INVALID = "That verification link is invalid or has expired."
+UNVERIFIED = "Verify your email before signing in."
+RESEND_SENT = "If an unverified account exists for that email, we sent a verification link."
 PASSWORD_RULE = "Password must be at least 8 characters and include a letter and a number."
 
 
@@ -87,6 +91,8 @@ def init_auth(app, connect):
             "/api/auth/signup",
             "/api/auth/forgot-password",
             "/api/auth/reset-password",
+            "/api/auth/verify-email",
+            "/api/auth/resend-verification",
         }:
             return None
         if not session.get("user_id"):
@@ -270,12 +276,13 @@ def finish_oauth(provider, account_id, display_name, email):
     with _connect() as conn:
         row = conn.execute(
             """
-            insert into users (provider, provider_account_id, display_name, email)
-            values (%s, %s, %s, %s)
+            insert into users (provider, provider_account_id, display_name, email, email_verified_at)
+            values (%s, %s, %s, %s, now())
             on conflict (provider, provider_account_id) do update
             set display_name = excluded.display_name,
                 email = excluded.email,
-                updated_at = now()
+                updated_at = now(),
+                email_verified_at = coalesce(users.email_verified_at, excluded.email_verified_at)
             returning id, session_version
             """,
             (provider, account_id, display_name or "PermitPulse user", email),
@@ -314,6 +321,49 @@ def issue_reset(conn, user_id):
     return raw, digest
 
 
+def issue_verification(conn, user_id):
+    raw = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(raw.encode()).hexdigest()
+    expires = datetime.now(timezone.utc) + timedelta(hours=24)
+    conn.execute(
+        """
+        update email_verification_tokens
+        set used_at = now()
+        where user_id = %s and used_at is null
+        """,
+        (user_id,),
+    )
+    conn.execute(
+        """
+        insert into email_verification_tokens (user_id, token_hash, expires_at)
+        values (%s, %s, %s)
+        """,
+        (user_id, digest, expires),
+    )
+    return raw, digest
+
+
+def deliver_verification(email, raw, digest, delete_user_id=None):
+    link = f"{base_url()}/verify-email#token={raw}"
+    try:
+        send_verification_email(email, link)
+    except Exception:
+        current_app.logger.error("verification email could not be sent")
+        try:
+            with _connect() as conn:
+                if delete_user_id:
+                    conn.execute("delete from users where id = %s", (delete_user_id,))
+                else:
+                    conn.execute(
+                        "delete from email_verification_tokens where token_hash = %s",
+                        (digest,),
+                    )
+        except (psycopg.Error, RuntimeError, OSError):
+            current_app.logger.error("verification token cleanup failed")
+        return False
+    return True
+
+
 @auth_bp.post("/auth/signup")
 def signup():
     if not limiter.allow(f"signup:{client_ip()}", 5):
@@ -330,25 +380,45 @@ def signup():
         return jsonify({"error": problem}), 400
     if not passwords_match(data.get("password"), data.get("confirm_password")):
         return jsonify({"error": "Passwords don't match."}), 400
+    if delivery_mode() is None:
+        return jsonify({"error": "Email verification is not available right now."}), 503
     password_hash = generate_password_hash(data["password"])
+    created_id = None
     try:
         with _connect() as conn:
-            row = conn.execute(
+            existing = conn.execute(
                 """
-                insert into users (
-                    provider, provider_account_id, display_name, email, password_hash, created_at, updated_at
-                )
-                values ('local', %s, %s, %s, %s, now(), now())
-                returning id, display_name, email, created_at, session_version
+                select id, email_verified_at
+                from users
+                where provider = 'local' and lower(email) = %s
                 """,
-                (email, name, email, password_hash),
+                (email,),
             ).fetchone()
+            if existing and existing[1] is not None:
+                return jsonify({"error": "An account with that email already exists."}), 409
+            if existing:
+                user_id = existing[0]
+            else:
+                row = conn.execute(
+                    """
+                    insert into users (
+                        provider, provider_account_id, display_name, email, password_hash, created_at, updated_at
+                    )
+                    values ('local', %s, %s, %s, %s, now(), now())
+                    returning id
+                    """,
+                    (email, name, email, password_hash),
+                ).fetchone()
+                user_id = row[0]
+                created_id = user_id
+            raw, digest = issue_verification(conn, user_id)
     except psycopg.errors.UniqueViolation:
         return jsonify({"error": "An account with that email already exists."}), 409
     except (psycopg.Error, RuntimeError, OSError) as exc:
         return database_error(exc)
-    token = establish_session(row[0], row[4])
-    return jsonify(public_user(row, token)), 201
+    if not deliver_verification(email, raw, digest, created_id):
+        return jsonify({"error": "Email verification is not available right now."}), 503
+    return jsonify({"message": VERIFY_SENT}), 201
 
 
 @auth_bp.post("/auth/login")
@@ -364,7 +434,7 @@ def login():
         with _connect() as conn:
             row = conn.execute(
                 """
-                select id, display_name, email, created_at, session_version, password_hash
+                select id, display_name, email, created_at, session_version, password_hash, email_verified_at
                 from users
                 where provider = 'local' and lower(email) = %s
                 """,
@@ -375,6 +445,8 @@ def login():
     stored = row[5] if row and row[5] else _DUMMY_HASH
     if not password_matches(stored, password) or not row or not row[5]:
         return jsonify({"error": INVALID_LOGIN}), 401
+    if row[6] is None:
+        return jsonify({"error": UNVERIFIED, "code": "unverified"}), 403
     token = establish_session(row[0], row[4])
     return jsonify(public_user(row, token))
 
@@ -475,7 +547,10 @@ def reset_password():
             conn.execute(
                 """
                 update users
-                set password_hash = %s, session_version = session_version + 1, updated_at = now()
+                set password_hash = %s,
+                    session_version = session_version + 1,
+                    updated_at = now(),
+                    email_verified_at = coalesce(email_verified_at, now())
                 where id = %s
                 """,
                 (generate_password_hash(password), row[0]),
@@ -484,6 +559,73 @@ def reset_password():
         return database_error(exc)
     session.clear()
     return jsonify({"message": "Your password has been reset. You can log in now."})
+
+
+@auth_bp.post("/auth/verify-email")
+def verify_email():
+    if not limiter.allow(f"verify:{client_ip()}", 10):
+        return jsonify({"error": "Too many attempts. Try again later."}), 429
+    token = json_body().get("token")
+    if not isinstance(token, str) or not token.strip():
+        return jsonify({"error": VERIFY_INVALID}), 400
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                """
+                update email_verification_tokens
+                set used_at = now()
+                where token_hash = %s and used_at is null and expires_at > now()
+                returning user_id
+                """,
+                (digest,),
+            ).fetchone()
+            if not row:
+                return jsonify({"error": VERIFY_INVALID}), 400
+            account = conn.execute(
+                """
+                update users
+                set email_verified_at = coalesce(email_verified_at, now()), updated_at = now()
+                where id = %s
+                returning id, display_name, email, created_at, session_version
+                """,
+                (row[0],),
+            ).fetchone()
+    except (psycopg.Error, RuntimeError, OSError) as exc:
+        return database_error(exc)
+    csrf = establish_session(account[0], account[4])
+    return jsonify(public_user(account, csrf))
+
+
+@auth_bp.post("/auth/resend-verification")
+def resend_verification():
+    data = json_body()
+    email = normalize_email(data.get("email"))
+    if not valid_email(email):
+        return jsonify({"error": "Enter a valid email address."}), 400
+    if not limiter.allow(f"resend-ip:{client_ip()}", 5) or not limiter.allow(f"resend-email:{email}", 5):
+        return jsonify({"error": "Too many attempts. Try again later."}), 429
+    if delivery_mode() is None:
+        return jsonify({"error": "Email verification is not available right now."}), 503
+    try:
+        raw = None
+        digest = None
+        with _connect() as conn:
+            row = conn.execute(
+                """
+                select id from users
+                where provider = 'local' and lower(email) = %s
+                  and password_hash is not null and email_verified_at is null
+                """,
+                (email,),
+            ).fetchone()
+            if row:
+                raw, digest = issue_verification(conn, row[0])
+        if raw:
+            deliver_verification(email, raw, digest)
+    except (psycopg.Error, RuntimeError, OSError) as exc:
+        return database_error(exc)
+    return jsonify({"message": RESEND_SENT})
 
 
 @auth_bp.get("/profile")

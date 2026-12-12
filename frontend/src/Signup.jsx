@@ -3,13 +3,14 @@ import { apiFetch, readBody } from "./api.js";
 import { Sheet } from "./Account.jsx";
 import { passwordProblem, validEmail } from "./validators.js";
 
-export function Signup({ onClose, onLogin, onSuccess }) {
+export function Signup({ onClose, onLogin }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [sent, setSent] = useState(false);
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -48,7 +49,7 @@ export function Signup({ onClose, onLogin, onSuccess }) {
         setError(data.error || "Couldn't create that account.");
         return;
       }
-      onSuccess(data);
+      setSent(true);
     } catch {
       setError("Couldn't reach the server. Please try again.");
     } finally {
@@ -58,6 +59,12 @@ export function Signup({ onClose, onLogin, onSuccess }) {
 
   return (
     <Sheet title="Create an account" onClose={onClose} compact>
+      {sent ? (
+        <div className="auth-form">
+          <p className="sheet-note">Check your email for a verification link. It expires in 24 hours.</p>
+          <button type="button" className="cta big" onClick={onLogin}>Log In</button>
+        </div>
+      ) : (
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         <p className="sheet-note">Save forecasts and come back to them later.</p>
         <label className="q" htmlFor="signup-name">
@@ -117,6 +124,7 @@ export function Signup({ onClose, onLogin, onSuccess }) {
           <button type="button" className="text-button" onClick={onLogin}>Log In</button>
         </p>
       </form>
+      )}
     </Sheet>
   );
 }
