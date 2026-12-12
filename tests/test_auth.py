@@ -287,8 +287,10 @@ def test_projects_belong_to_one_account(client, flask_app, database):
     created = client.post("/api/projects", json=project_body("Shed job"), headers=csrf_header(owner))
     assert created.status_code == 201
     project_id = created.get_json()["id"]
+    another = client.post("/api/projects", json=project_body("Kitchen job"), headers=csrf_header(owner))
+    assert another.status_code == 201
     loaded = client.get("/api/projects")
-    assert [item["id"] for item in loaded.get_json()] == [project_id]
+    assert {item["id"] for item in loaded.get_json()} == {project_id, another.get_json()["id"]}
     forecast = client.post("/api/forecast", json=forecast_body())
     assert forecast.status_code == 200
     other = flask_app.test_client()
@@ -306,6 +308,8 @@ def test_projects_belong_to_one_account(client, flask_app, database):
     assert denied.status_code == 404
     removed = client.delete(f"/api/projects/{project_id}", headers=csrf_header(owner))
     assert removed.status_code == 204
+    removed_other = client.delete(f"/api/projects/{another.get_json()['id']}", headers=csrf_header(owner))
+    assert removed_other.status_code == 204
     assert client.get("/api/projects").get_json() == []
 
 

@@ -12,13 +12,14 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 |---|---|
 | `main.py` | Flask backend: serves the built page, reads the database sample, saved projects, and the `/api/forecast` endpoint |
 | `auth.py` | Email/password accounts, profile, password reset, and the legacy Google/GitHub routes |
-| `mailer.py` | Sends password-reset email, or writes it to `dev_mailbox/` in local development |
+| `mailer.py` | Sends verification and password-reset email, or writes it to `dev_mailbox/` in local development |
 | `permit_model.py` | Applies the fitted v2 model: turns the answers into model inputs and reads off the median and the percentile estimates. No fitting |
-| `model_v2/` | The fitted v2 files, copied from the model repo (`train_v2.py`): four LightGBM models, the job-description model, and the input list |
+| `model_v2/` | The fitted v2 files, copied from the model repo (`train_v2.py`): four LightGBM models, the job-description model, the input list, and `scores.json` |
 | `frontend/` | The React page (Vite). `npm run build` writes `frontend/dist`, which Flask serves |
 | `static/` | The Archivo font (SIL Open Font License). The React app copies it into `frontend/public/static` |
 | `db/schema.sql` | The `filings` table and its sample rows, plus `users`, `preferences` and `projects` for saved work. The app runs it before reading the tables |
 | `db/migrations/001_email_password_auth.sql` | Adds password hashes, session versions, and reset tokens to an existing database. The app runs it when those columns are missing |
+| `db/migrations/002_email_verification.sql` | Adds email verification to an existing database. The app runs it when that column or its token table is missing |
 | `docs/` | Product notes, such as the saved-projects spec |
 | `requirements.txt` | Python packages |
 | `hello.py` | The team's hello-world program |
@@ -33,7 +34,7 @@ v2 replaced v1 behind the same endpoint, `POST /api/forecast`. The fitted target
 - **First-permit date** = filing date plus the median calendar days, including weekends.
 - The page does not show feature contributions, an approval probability, or a crew-idle estimate. The reported test-set average miss (81 days) and 79% interval coverage are training-evaluation figures from the model repo, not a guarantee for a new filing.
 
-On the same 160,006 held-out filings as v1, the model repo reports that v2 misses by 81 days on average, against 97 for v1 and 120 for guessing the average. This app does not recompute that evaluation.
+The published test-set scores live in `model_v2/scores.json`, copied from the model repo's `results/v2_scores.json`. On the same 160,006 held-out filings as v1, that file reports an average miss of 80.8 days, against 97.4 for v1 and 120.4 for guessing the average, and an R² of 0.388. The page and the downloaded report read those scores from the file. This app does not recompute them, and it does not turn them into a probability for one filing.
 
 ## Run it locally
 
