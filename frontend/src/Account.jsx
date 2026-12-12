@@ -1,30 +1,62 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { apiFetch, readBody } from "./api.js";
 import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { shortDate } from "./dates.js";
 
-function SignIn() {
-  return (
-    <div className="signin">
-      <h3>Sign in to save</h3>
-      <p>Projects and default answers stay with your account.</p>
-      <a className="cta big" href="/api/auth/google">Sign in with Google</a>
-      <a className="cta big github" href="/api/auth/github">Sign in with GitHub</a>
-    </div>
-  );
+function focusable(node) {
+  return [...node.querySelectorAll("button, a[href], input, select, textarea")].filter((el) => !el.disabled);
 }
 
-function Sheet({ title, onClose, children }) {
+export function Sheet({ title, onClose, children, compact }) {
+  const ref = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
-    const onKey = (event) => { if (event.key === "Escape") onClose(); };
+    const node = ref.current;
+    const previous = document.activeElement;
+    const field = node.querySelector("input, textarea, select");
+    (field || node.querySelector("button"))?.focus();
+    function onKey(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab" || !node) return;
+      const items = focusable(node);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      previous?.focus?.();
+    };
+  }, []);
+
   return (
-    <div className="sheet-back" onMouseDown={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}>
+    <div className="sheet-back" onMouseDown={() => closeRef.current()}>
+      <div
+        ref={ref}
+        className={compact ? "sheet compact" : "sheet"}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+        tabIndex={-1}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
         <div className="sheet-head">
-          <h3>{title}</h3>
-          <button type="button" className="sheet-close" aria-label="Close" onClick={onClose}>×</button>
+          <h3 id="sheet-title">{title}</h3>
+          <button type="button" className="sheet-close" aria-label="Close" onClick={() => closeRef.current()}>×</button>
         </div>
         {children}
       </div>
@@ -32,40 +64,98 @@ function Sheet({ title, onClose, children }) {
   );
 }
 
-export function GearButton({ onClick }) {
+function UserIcon() {
   return (
-    <button type="button" className="gear" aria-label="Default answers" onClick={onClick}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M19.1 12.9a7.4 7.4 0 0 0 .1-1.8l2-1.6-2-3.4-2.5 1a7.6 7.6 0 0 0-1.6-.9l-.4-2.6h-4l-.4 2.6a7.6 7.6 0 0 0-1.6.9l-2.5-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 1.8l-2 1.6 2 3.4 2.5-1c.5.4 1 .7 1.6.9l.4 2.6h4l.4-2.6c.6-.2 1.1-.5 1.6-.9l2.5 1 2-3.4-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" />
-      </svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M12 12.2a4.2 4.2 0 1 0-4.2-4.2 4.2 4.2 0 0 0 4.2 4.2zm0 2.1c-3.9 0-7.2 2.1-7.2 4.7v.8h14.4v-.8c0-2.6-3.3-4.7-7.2-4.7z" />
+    </svg>
+  );
+}
+
+export function UserButton({ onClick, name }) {
+  return (
+    <button
+      type="button"
+      className="account-button"
+      aria-label={name ? `Account for ${name}` : "Account"}
+      aria-haspopup="dialog"
+      onClick={onClick}
+    >
+      <UserIcon />
     </button>
   );
 }
 
-export function GearPanel({ model, user, values, onChange, onClose, onSignOut, onSaved }) {
+export function GuestPrompt({ onLogin, onSignup }) {
+  return (
+    <div className="signin">
+      <p>Create an account to save your predictions and access them later.</p>
+      <button className="cta big" type="button" onClick={onLogin}>Log In</button>
+      <button className="cta big secondary" type="button" onClick={onSignup}>Sign Up</button>
+    </div>
+  );
+}
+
+export function AccountMenu({ user, onClose, onLogin, onSignup, onProfile, onProjects, onPreferences, onSignOut }) {
+  if (!user) {
+    return (
+      <Sheet title="Sign in to save" onClose={onClose} compact>
+        <GuestPrompt onLogin={onLogin} onSignup={onSignup} />
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title="My Account" onClose={onClose} compact>
+      <div className="account-id">
+        <strong>{user.name}</strong>
+        <span>{user.email || "No email on file"}</span>
+      </div>
+      <div className="account-menu">
+        <button type="button" onClick={onProfile}>My Profile</button>
+        <button type="button" onClick={onProjects}>Saved Projects</button>
+        <button type="button" onClick={onPreferences}>Preferences</button>
+        <button type="button" onClick={onSignOut}>Log Out</button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function PreferencesPanel({ model, user, values, onChange, onClose, onBack, onSignOut, onSaved, onLogin, onSignup, onUnauthorized }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
   async function save(event) {
     event.preventDefault();
     setNote("");
     setError("");
-    const response = await fetch("/api/preferences", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ inputs: values }),
-    });
-    const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setError(body.error || "Couldn't save those defaults.");
-      return;
+    setPending(true);
+    try {
+      const response = await apiFetch("/api/preferences", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inputs: values }),
+      });
+      const body = await readBody(response);
+      if (response.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      if (!response.ok) {
+        setError(body.error || "Couldn't save those defaults.");
+        return;
+      }
+      onSaved(body.inputs);
+      setNote("Saved. A new project will open with these answers.");
+    } catch {
+      setError("Couldn't reach the server. Please try again.");
+    } finally {
+      setPending(false);
     }
-    onSaved(body.inputs);
-    setNote("Saved. A new project will open with these answers.");
   }
 
   return (
-    <Sheet title="Default answers" onClose={onClose}>
+    <Sheet title="Preferences" onClose={onClose}>
       {user ? (
         <form onSubmit={save}>
           <p className="sheet-note">Signed in as {user.name}. These answers fill the calculator when you open the page or start a new project. Dates are not saved here.</p>
@@ -77,18 +167,19 @@ export function GearPanel({ model, user, values, onChange, onClose, onSignOut, o
             </>
           ) : null}
           <div className="sheet-actions">
-            <button className="cta big" type="submit">Save preferences</button>
-            <button className="text-button" type="button" onClick={onSignOut}>Sign out</button>
+            <button className="cta big" type="submit" disabled={pending}>{pending ? "Saving…" : "Save preferences"}</button>
+            <button className="text-button" type="button" onClick={onBack}>Back</button>
+            <button className="text-button" type="button" onClick={onSignOut}>Log Out</button>
           </div>
           <p className="error" role="alert">{error}</p>
           <p className="sheet-note">{note}</p>
         </form>
-      ) : <SignIn />}
+      ) : <GuestPrompt onLogin={onLogin} onSignup={onSignup} />}
     </Sheet>
   );
 }
 
-export function ProjectsPanel({ user, projects, openProject, name, onName, onLoad, onNew, onUpdate, onCreate, onDelete, onClose, onSignOut, error, note }) {
+export function ProjectsPanel({ user, projects, openProject, name, onName, onLoad, onNew, onUpdate, onCreate, onDelete, onClose, onBack, onSignOut, onLogin, onSignup, error, note }) {
   const [confirming, setConfirming] = useState(null);
   return (
     <Sheet title="Saved projects" onClose={onClose}>
@@ -97,7 +188,8 @@ export function ProjectsPanel({ user, projects, openProject, name, onName, onLoa
           <p className="sheet-note">Signed in as {user.name}.</p>
           <div className="sheet-actions">
             <button className="text-button" type="button" onClick={onNew}>New project</button>
-            <button className="text-button" type="button" onClick={onSignOut}>Sign out</button>
+            <button className="text-button" type="button" onClick={onBack}>Back</button>
+            <button className="text-button" type="button" onClick={onSignOut}>Log Out</button>
           </div>
           {openProject ? <p className="open-project">Open: {openProject.name}</p> : null}
           <ul className="project-list">
@@ -128,7 +220,7 @@ export function ProjectsPanel({ user, projects, openProject, name, onName, onLoa
           <p className="error" role="alert">{error}</p>
           <p className="sheet-note">{note}</p>
         </>
-      ) : <SignIn />}
+      ) : <GuestPrompt onLogin={onLogin} onSignup={onSignup} />}
     </Sheet>
   );
 }

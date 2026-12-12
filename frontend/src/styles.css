@@ -46,9 +46,9 @@
   .brand { font-weight: 800; font-size: 18px; font-stretch: 112%; color: var(--caution); text-decoration: none; }
   .topbar nav { display: flex; align-items: center; gap: 22px; }
   .topbar .cta { white-space: nowrap; }
-  .gear { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--caution); cursor: pointer; }
-  .gear svg { width: 22px; height: 22px; }
-  @media (hover: hover) { .gear:hover { background: rgba(244, 196, 48, 0.16); } }
+  .account-button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--caution); cursor: pointer; }
+  .account-button svg { width: 22px; height: 22px; }
+  @media (hover: hover) { .account-button:hover { background: rgba(244, 196, 48, 0.16); } }
   .topbar nav a:not(.cta) { color: var(--soft); text-decoration: none; font-weight: 600; font-size: 15px; }
   @media (hover: hover) { .topbar nav a:not(.cta):hover { color: var(--paper); } }
 
@@ -144,14 +144,18 @@
   .two .q { margin: 0; }
   .two + .q-hint { margin-top: 10px; }
 
-  input[type=date], input[type=number], .select button {
+  input[type=date], input[type=number], input[type=text], input[type=email], input[type=password], input.control, .select button {
     display: block; width: 100%; min-height: 52px; padding: 12px 16px; font: inherit; font-size: 16px; color: var(--ink);
     background: var(--white); border: 1.5px solid var(--line); border-radius: var(--r-input); -webkit-appearance: none; appearance: none;
     transition: border-color 0.15s;
   }
   input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   input[type=number] { -moz-appearance: textfield; }
-  @media (hover: hover) { input[type=date]:hover, input[type=number]:hover, .select button:hover { border-color: var(--hover); } }
+  input::placeholder { color: #9aa39b; }
+  @media (hover: hover) { input[type=date]:hover, input[type=number]:hover, input[type=text]:hover, input[type=email]:hover, input[type=password]:hover, input.control:hover, .select button:hover { border-color: var(--hover); } }
+  .cta:disabled, .cta:disabled:hover { opacity: 0.55; cursor: progress; }
+  .cta.secondary { background: var(--white); color: var(--ink); border: 1.5px solid var(--line); }
+  @media (hover: hover) { .cta.secondary:hover { background: var(--tint); } }
   .narrow { max-width: 320px; }
 
   /* Floor area: a number with "sq ft" inside the box */
@@ -227,12 +231,28 @@
 
   .sheet-back { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.45); }
   .sheet { width: min(720px, 100%); max-height: min(88vh, 920px); overflow: auto; padding: 28px; border-radius: 28px; background: var(--paper); color: var(--ink); }
+  .sheet.compact { width: min(440px, 100%); }
+  .sheet:focus { outline: none; }
   .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
   .sheet-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--tint); color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
   .sheet-note { margin-top: 8px; color: var(--muted); }
   .sheet-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
   .signin { display: grid; gap: 12px; }
   .signin .cta { width: 100%; }
+  .account-id { display: grid; gap: 2px; margin-top: 8px; }
+  .account-id strong { font-size: 22px; }
+  .account-id span, .profile-email { color: var(--muted); overflow-wrap: anywhere; }
+  .account-menu { display: grid; gap: 8px; margin-top: 18px; }
+  .account-menu button { min-height: 48px; padding: 12px 16px; text-align: left; font: inherit; font-weight: 700; color: var(--ink); background: var(--white); border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; }
+  @media (hover: hover) { .account-menu button:hover { background: var(--tint); } }
+  .auth-form { display: grid; gap: 4px; }
+  .auth-form .cta { width: 100%; margin-top: 8px; }
+  .auth-form .q { margin-bottom: 8px; }
+  .auth-switch { margin-top: 12px; color: var(--muted); }
+  .profile-card { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .profile-name { font-size: 22px; font-weight: 800; }
+  .avatar { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--fence); color: var(--caution); }
+  .avatar svg { width: 34px; height: 34px; }
   .github { background: var(--fence); color: var(--paper); }
   @media (hover: hover) { .github:hover { background: #2a4e38; } }
   .text-button { border: 0; background: transparent; color: var(--fence); font: inherit; font-weight: 700; cursor: pointer; }
@@ -293,7 +313,7 @@
   }
   @media (max-width: 560px) {
     .hero { margin: 4px 8px 0; border-radius: var(--r-card); }
-    .card { padding: 24px 20px; border-radius: 24px; }
+    .card, .sheet { padding: 22px 18px; border-radius: 24px; }
     .posted { padding: 22px; }
     .data .panel { padding: 28px 20px; border-radius: var(--r-card); }
     .two { grid-template-columns: 1fr; }

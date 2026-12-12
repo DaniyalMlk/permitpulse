@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { GearButton, GearPanel, ProjectsPanel } from "./Account.jsx";
+import { apiFetch, readBody, setCsrfToken } from "./api.js";
+import { AccountMenu, PreferencesPanel, ProjectsPanel, UserButton } from "./Account.jsx";
 import { ForecastView } from "./ForecastView.jsx";
+import { ForgotPassword } from "./ForgotPassword.jsx";
+import { Login } from "./Login.jsx";
+import { Profile } from "./Profile.jsx";
 import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { ResetPassword } from "./ResetPassword.jsx";
+import { Signup } from "./Signup.jsx";
 import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate } from "./dates.js";
+
+function resetTokenFromLocation() {
+  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  if (path !== "/reset-password") return null;
+  const query = new URLSearchParams(window.location.search).get("token");
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
+  return query || hash || "";
+}
 
 export function App() {
   const [model, setModel] = useState(null);
@@ -25,6 +39,8 @@ export function App() {
   const [gearValues, setGearValues] = useState(null);
   const [accountError, setAccountError] = useState("");
   const [accountNote, setAccountNote] = useState("");
+  const [authIntent, setAuthIntent] = useState(null);
+  const [resetToken, setResetToken] = useState(resetTokenFromLocation);
   const resultRef = useRef(null);
   const latest = useRef(0);
   const timer = useRef(null);
@@ -41,8 +57,11 @@ export function App() {
       try {
         const me = await fetch("/api/me");
         if (me.ok && !cancel) {
-          setUser(await me.json());
-          const pref = await (await fetch("/api/preferences")).json();
+          const account = await me.json();
+          if (cancel) return;
+          setCsrfToken(account.csrf_token);
+          setUser({ id: account.id, name: account.name, email: account.email, created_at: account.created_at });
+          const pref = await (await apiFetch("/api/preferences")).json();
           if (!cancel && pref.inputs) {
             const withDefaults = { ...starting, ...pref.inputs };
             setPreferences(withDefaults);
@@ -104,26 +123,105 @@ export function App() {
     return () => clearTimeout(timer.current);
   }, [values, filingDate, startDate, live]);
 
-  function openGear() {
-    setPanel("gear");
+  function closePanel() {
+    setPanel(null);
+    setAuthIntent(null);
+  }
+
+  function openAccount() {
+    setAuthIntent(null);
+    setPanel("account");
+  }
+
+  function openPreferences() {
+    setPanel("preferences");
     if (preferences) setGearValues({ ...preferences });
+  }
+
+  function sessionExpired() {
+    setCsrfToken("");
+    setUser(null);
+    setPreferences(null);
+    setProjects([]);
+    setOpenProject(null);
+    setProjectName("");
+    setAuthIntent(null);
+    setPanel("account");
   }
 
   async function openProjects() {
     setAccountError("");
     setAccountNote("");
+    if (!user) {
+      setAuthIntent("projects");
+      setPanel("account");
+      return;
+    }
     setPanel("projects");
-    if (!user) return;
-    const response = await fetch("/api/projects");
+    const response = await apiFetch("/api/projects");
+    if (response.status === 401) {
+      sessionExpired();
+      return;
+    }
     if (response.ok) setProjects(await response.json());
   }
 
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await apiFetch("/api/auth/logout", { method: "POST" });
+    setCsrfToken("");
     setUser(null);
+    setPreferences(null);
+    setProjects([]);
     setOpenProject(null);
     setProjectName("");
+    setAccountError("");
+    setAccountNote("");
+    if (model) setGearValues(initialValues(model));
+    setPanel(null);
+    setAuthIntent(null);
+  }
+
+  async function afterAuth(account) {
+    const nextUser = {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      created_at: account.created_at,
+    };
+    setCsrfToken(account.csrf_token);
+    if (!user || user.id !== nextUser.id) {
+      setOpenProject(null);
+      setProjectName("");
+      setProjects([]);
+    }
+    setUser(nextUser);
+    try {
+      const prefResponse = await apiFetch("/api/preferences");
+      if (prefResponse.ok && model) {
+        const pref = await prefResponse.json();
+        if (pref.inputs) setPreferences({ ...initialValues(model), ...pref.inputs });
+      }
+    } catch { /* keep the forecast already on screen */ }
+    if (authIntent === "projects") {
+      setAuthIntent(null);
+      setAccountError("");
+      setAccountNote("");
+      setPanel("projects");
+      const list = await apiFetch("/api/projects");
+      if (list.ok) setProjects(await list.json());
+    } else {
+      setAuthIntent(null);
+      setPanel(null);
+    }
+  }
+
+  function clearResetSession() {
+    setCsrfToken("");
+    setUser(null);
+    setPreferences(null);
     setProjects([]);
+    setOpenProject(null);
+    setProjectName("");
   }
 
   function startNewProject() {
@@ -149,7 +247,7 @@ export function App() {
   async function saveProject(creating) {
     setAccountError("");
     setAccountNote("");
-    const response = await fetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
+    const response = await apiFetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
       method: creating ? "POST" : "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -159,23 +257,31 @@ export function App() {
         inputs: inputsFor(values),
       }),
     });
-    const body = await response.json().catch(() => ({}));
+    const body = await readBody(response);
+    if (response.status === 401) {
+      sessionExpired();
+      return;
+    }
     if (!response.ok) {
       setAccountError(body.error || "Couldn't save that project.");
       return;
     }
     setOpenProject(body);
     setProjectName(body.name);
-    const list = await fetch("/api/projects");
+    const list = await apiFetch("/api/projects");
     if (list.ok) setProjects(await list.json());
     setAccountNote(creating ? "Saved as a new project." : "Updated this project.");
   }
 
   async function deleteProject(project) {
     setAccountError("");
-    const response = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+    const response = await apiFetch(`/api/projects/${project.id}`, { method: "DELETE" });
+    if (response.status === 401) {
+      sessionExpired();
+      return;
+    }
     if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
+      const body = await readBody(response);
       setAccountError(body.error || "Couldn't delete that project.");
       return;
     }
@@ -183,7 +289,7 @@ export function App() {
       setOpenProject(null);
       setProjectName("");
     }
-    const list = await fetch("/api/projects");
+    const list = await apiFetch("/api/projects");
     if (list.ok) setProjects(await list.json());
   }
 
@@ -204,7 +310,7 @@ export function App() {
           <nav>
             <a href="#how">How it works</a>
             <a href="#data">The data</a>
-            <GearButton onClick={openGear} />
+            <UserButton onClick={openAccount} name={user?.name} />
             <a className="cta" href="#tool">Check my dates</a>
           </nav>
         </div>
@@ -257,7 +363,7 @@ export function App() {
           <div className="wrap">
             <h2 className="section-title">Check your dates</h2>
             <p className="section-intro">It takes about a minute. Each question starts on the most common answer, so change only what's different about your job.</p>
-            {new URLSearchParams(window.location.search).get("auth") === "failed" ? <p className="section-intro">Sign-in didn't finish. Try Google or GitHub again.</p> : null}
+            {new URLSearchParams(window.location.search).get("auth") === "failed" ? <p className="section-intro">Sign-in didn't finish. Try again.</p> : null}
             <div className="layout">
               <form className="card" id="form" noValidate onSubmit={onSubmit}>
                 <div className="part">
@@ -356,18 +462,70 @@ export function App() {
           </div>
         </section>
       </main>
-      {panel === "gear" ? (
-        <GearPanel
+      {resetToken === null && panel === "account" ? (
+        <AccountMenu
+          user={user}
+          onClose={closePanel}
+          onLogin={() => setPanel("login")}
+          onSignup={() => setPanel("signup")}
+          onProfile={() => setPanel("profile")}
+          onProjects={openProjects}
+          onPreferences={openPreferences}
+          onSignOut={signOut}
+        />
+      ) : null}
+      {resetToken === null && panel === "login" ? (
+        <Login
+          onClose={closePanel}
+          onBack={() => setPanel("account")}
+          onSignup={() => setPanel("signup")}
+          onForgot={() => setPanel("forgot")}
+          onSuccess={afterAuth}
+        />
+      ) : null}
+      {resetToken === null && panel === "signup" ? (
+        <Signup
+          onClose={closePanel}
+          onBack={() => setPanel("account")}
+          onLogin={() => setPanel("login")}
+          onSuccess={afterAuth}
+        />
+      ) : null}
+      {resetToken === null && panel === "forgot" ? (
+        <ForgotPassword
+          onClose={closePanel}
+          onBack={() => setPanel("login")}
+          onLogin={() => setPanel("login")}
+        />
+      ) : null}
+      {resetToken === null && panel === "profile" ? (
+        <Profile
+          user={user}
+          onClose={closePanel}
+          onBack={() => setPanel("account")}
+          onUser={(next) => setUser((current) => ({ ...current, ...next }))}
+          onProjects={openProjects}
+          onPreferences={openPreferences}
+          onSignOut={signOut}
+          onUnauthorized={sessionExpired}
+        />
+      ) : null}
+      {resetToken === null && panel === "preferences" ? (
+        <PreferencesPanel
           model={model}
           user={user}
           values={gearValues}
           onChange={(name, value) => setGearValues((current) => ({ ...(current || {}), [name]: value }))}
-          onClose={() => setPanel(null)}
+          onClose={closePanel}
+          onBack={() => setPanel("account")}
           onSignOut={signOut}
           onSaved={(inputs) => { setPreferences(inputs); setGearValues(inputs); }}
+          onLogin={() => setPanel("login")}
+          onSignup={() => setPanel("signup")}
+          onUnauthorized={sessionExpired}
         />
       ) : null}
-      {panel === "projects" ? (
+      {resetToken === null && panel === "projects" ? (
         <ProjectsPanel
           user={user}
           projects={projects}
@@ -379,10 +537,21 @@ export function App() {
           onUpdate={() => saveProject(false)}
           onCreate={() => saveProject(true)}
           onDelete={deleteProject}
-          onClose={() => setPanel(null)}
+          onClose={closePanel}
+          onBack={() => setPanel("account")}
           onSignOut={signOut}
+          onLogin={() => setPanel("login")}
+          onSignup={() => setPanel("signup")}
           error={accountError}
           note={accountNote}
+        />
+      ) : null}
+      {resetToken !== null ? (
+        <ResetPassword
+          token={resetToken}
+          onClose={() => { window.history.replaceState({}, "", "/"); setResetToken(null); }}
+          onLogin={() => { window.history.replaceState({}, "", "/"); setResetToken(null); setPanel("login"); }}
+          onSessionCleared={clearResetSession}
         />
       ) : null}
       <footer>

@@ -18,7 +18,13 @@ TEXT = json.loads((FOLDER / "description.json").read_text(encoding="utf-8"))
 STOP_WORDS = set(TEXT["stop_words"])
 # "middle" predicts the expected wait (the forecast). The 10th, 50th and 90th percentile models
 # give the likely range and the chance of approval by a given day.
-MODELS = {name: lgb.Booster(model_file=str(FOLDER / f"{name}.txt")) for name in ("middle", "low", "median", "high")}
+def load_model(name):
+    # Git checkouts on Windows can turn the model text into CRLF, which LightGBM rejects.
+    text = (FOLDER / f"{name}.txt").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+    return lgb.Booster(model_str=text)
+
+
+MODELS = {name: load_model(name) for name in ("middle", "low", "median", "high")}
 
 
 def category(name, label):

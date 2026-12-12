@@ -9,20 +9,17 @@ Then open the Vite address (http://127.0.0.1:5173). Vite proxies /api to this ap
 """
 import json
 import os
-import secrets
-import urllib.error
-import urllib.parse
-import urllib.request
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import psycopg
-from flask import Flask, jsonify, redirect, request, send_file, send_from_directory, session
+from flask import Flask, jsonify, request, send_file, send_from_directory
 from psycopg.types.json import Json
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import permit_model
+from auth import configure_session, init_auth, require_user
 from permit_model import clean_inputs, default_inputs
 
 HERE = Path(__file__).parent
@@ -47,17 +44,7 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
-app.secret_key = os.environ.get("SESSION_SECRET") or "dev-only-secret"
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
-)
-
-
-@app.before_request
-def session_cookie_flags():
-    app.config["SESSION_COOKIE_SECURE"] = request.is_secure
+configure_session(app)
 
 
 def error_message(error):
@@ -65,20 +52,35 @@ def error_message(error):
     return message if message.endswith(".") else "Check the form and try again."
 
 
+def auth_schema_ready(conn):
+    row = conn.execute(
+        """
+        select
+            exists (
+                select 1 from information_schema.columns
+                where table_schema = 'public' and table_name = 'users' and column_name = 'session_version'
+            )
+            and exists (
+                select 1 from information_schema.tables
+                where table_schema = 'public' and table_name = 'password_reset_tokens'
+            )
+        """
+    ).fetchone()
+    return bool(row and row[0])
+
+
 @contextmanager
 def connect():
     if not DATABASE_URL:
         raise RuntimeError("No database connected.")
     with psycopg.connect(DATABASE_URL, connect_timeout=30) as conn:
-        conn.execute((HERE / "db" / "schema.sql").read_text())
+        conn.execute((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
+        if not auth_schema_ready(conn):
+            conn.execute((HERE / "db" / "migrations" / "001_email_password_auth.sql").read_text(encoding="utf-8"))
         yield conn
 
 
-def require_user():
-    user_id = session.get("user_id")
-    if not user_id:
-        return None, (jsonify({"error": "Sign in first."}), 401)
-    return user_id, None
+init_auth(app, connect)
 
 
 def project_json(row):
@@ -94,72 +96,18 @@ def project_json(row):
     }
 
 
-def http_json(url, data=None, headers=None):
-    req_headers = {"Accept": "application/json", "User-Agent": "PermitPulse"}
-    body = None
-    if data is not None:
-        body = urllib.parse.urlencode(data).encode()
-        req_headers["Content-Type"] = "application/x-www-form-urlencoded"
-    if headers:
-        req_headers.update(headers)
-    req = urllib.request.Request(url, data=body, headers=req_headers)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.loads(resp.read().decode())
-    except urllib.error.HTTPError as error:
-        error.read()
-        raise RuntimeError("Sign-in failed.") from error
-
-
-def callback_url(provider):
-    return request.host_url.rstrip("/") + f"/api/auth/{provider}/callback"
-
-
-def start_oauth(provider, authorize_url, extra):
-    client_id = os.environ.get(f"{provider.upper()}_CLIENT_ID")
-    if not client_id or not os.environ.get("SESSION_SECRET"):
-        return jsonify({"error": "Sign-in is not configured."}), 503
-    state = secrets.token_urlsafe(24)
-    session.permanent = True
-    session["oauth_state"] = state
-    session["oauth_provider"] = provider
-    query = {"client_id": client_id, "redirect_uri": callback_url(provider), "state": state, **extra}
-    return redirect(authorize_url + "?" + urllib.parse.urlencode(query))
-
-
-def finish_oauth(provider, account_id, display_name, email):
-    with connect() as conn:
-        row = conn.execute(
-            """
-            insert into users (provider, provider_account_id, display_name, email)
-            values (%s, %s, %s, %s)
-            on conflict (provider, provider_account_id) do update
-            set display_name = excluded.display_name, email = excluded.email
-            returning id
-            """,
-            (provider, account_id, display_name or "PermitPulse user", email),
-        ).fetchone()
-    session.permanent = True
-    session["user_id"] = row[0]
-    session.pop("oauth_state", None)
-    session.pop("oauth_provider", None)
-    return redirect("/")
-
-
-def oauth_state_ok(provider):
-    state = request.args.get("state", "")
-    saved = session.get("oauth_state", "")
-    if not state or not saved or len(state) != len(saved):
-        return False
-    return secrets.compare_digest(state, saved) and session.get("oauth_provider") == provider
-
-
 @app.get("/")
 def page():
     built = DIST / "index.html"
     if built.is_file():
         return send_file(built)
     return ("Build the page first: cd frontend && npm install && npm run build", 503)
+
+
+@app.get("/reset-password")
+@app.get("/reset-password/")
+def reset_password_page():
+    return page()
 
 
 @app.get("/assets/<path:name>")
@@ -203,85 +151,6 @@ def forecast():
     except (ValueError, TypeError, AttributeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
     return jsonify(result)
-
-
-@app.get("/api/auth/google")
-def auth_google():
-    return start_oauth("google", "https://accounts.google.com/o/oauth2/v2/auth", {
-        "response_type": "code",
-        "scope": "openid email profile",
-    })
-
-
-@app.get("/api/auth/google/callback")
-def auth_google_callback():
-    if not oauth_state_ok("google") or not request.args.get("code"):
-        return redirect("/?auth=failed")
-    try:
-        token = http_json("https://oauth2.googleapis.com/token", {
-            "code": request.args["code"],
-            "client_id": os.environ["GOOGLE_CLIENT_ID"],
-            "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
-            "redirect_uri": callback_url("google"),
-            "grant_type": "authorization_code",
-        })
-        profile = http_json(
-            "https://www.googleapis.com/oauth2/v2/userinfo",
-            headers={"Authorization": f"Bearer {token['access_token']}"},
-        )
-        return finish_oauth("google", str(profile["id"]), profile.get("name") or profile.get("email"), profile.get("email"))
-    except (RuntimeError, KeyError, psycopg.Error, OSError):
-        return redirect("/?auth=failed")
-
-
-@app.get("/api/auth/github")
-def auth_github():
-    return start_oauth("github", "https://github.com/login/oauth/authorize", {"scope": "read:user user:email"})
-
-
-@app.get("/api/auth/github/callback")
-def auth_github_callback():
-    if not oauth_state_ok("github") or not request.args.get("code"):
-        return redirect("/?auth=failed")
-    try:
-        token = http_json("https://github.com/login/oauth/access_token", {
-            "code": request.args["code"],
-            "client_id": os.environ["GITHUB_CLIENT_ID"],
-            "client_secret": os.environ["GITHUB_CLIENT_SECRET"],
-            "redirect_uri": callback_url("github"),
-        })
-        auth = {"Authorization": f"Bearer {token['access_token']}"}
-        profile = http_json("https://api.github.com/user", headers=auth)
-        email = profile.get("email")
-        if not email:
-            emails = http_json("https://api.github.com/user/emails", headers=auth)
-            primary = next((item for item in emails if item.get("primary")), None)
-            email = (primary or emails[0]).get("email") if emails else None
-        return finish_oauth("github", str(profile["id"]), profile.get("name") or profile.get("login"), email)
-    except (RuntimeError, KeyError, psycopg.Error, OSError, IndexError, StopIteration):
-        return redirect("/?auth=failed")
-
-
-@app.post("/api/auth/logout")
-def logout():
-    session.clear()
-    return "", 204
-
-
-@app.get("/api/me")
-def me():
-    user_id, denied = require_user()
-    if denied:
-        return denied
-    try:
-        with connect() as conn:
-            row = conn.execute("select display_name, provider from users where id = %s", (user_id,)).fetchone()
-    except (psycopg.Error, RuntimeError, OSError):
-        return jsonify({"error": "No database connected."}), 503
-    if not row:
-        session.clear()
-        return jsonify({"error": "Sign in first."}), 401
-    return jsonify({"name": row[0], "provider": row[1]})
 
 
 @app.get("/api/preferences")
