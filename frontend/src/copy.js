@@ -41,11 +41,11 @@ export const PLAIN = {
   "Borough": { question: "Which borough is the building in?" },
   "Job Description": {
     question: "Describe the work",
-    hint: "One or two sentences, like the description on your DOB filing. Optional, but it makes the forecast sharper.",
+    hint: "One or two sentences about the work. reno and renovation are read the same way. Optional, but it makes the forecast sharper.",
     placeholder: "e.g. Interior renovation of a 2-bedroom apartment, new kitchen and bathroom, no change in use",
   },
   "log Floor Area": { question: "How much floor area does the work cover?", hint: "In square feet. A rough number is fine." },
-  "Estimated Cost": { question: "What will the job cost?", hint: "Your best estimate, like the job cost on your DOB filing." },
+  "Estimated Cost": { question: "What will the job cost?", hint: "Your best estimate, like the job cost on your Department of Buildings filing." },
   "Special Inspection Count": { question: "How many special inspections do the plans list?", hint: "Checks such as concrete or structural steel. Not sure? Leave it at 0." },
   extras: { question: "Does the job include any of these?", hint: "Pick any that apply, or none." },
   "In Compliance with NYCECC": ["Meets the NYC Energy Code", "The plans say they comply"],
