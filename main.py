@@ -138,7 +138,11 @@ def sample():
 
 @app.get("/api/model")
 def model():
-    return jsonify({"name": permit_model.SPEC["name"], "inputs": permit_model.INPUTS})
+    return jsonify({
+        "name": permit_model.SPEC["name"],
+        "inputs": permit_model.INPUTS,
+        "scores": permit_model.SCORES,
+    })
 
 
 @app.post("/api/forecast")

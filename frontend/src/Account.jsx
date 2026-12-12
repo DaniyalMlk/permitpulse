@@ -89,7 +89,7 @@ export function UserButton({ onClick, name }) {
 export function GuestPrompt({ onLogin, onSignup }) {
   return (
     <div className="signin">
-      <p>Create an account to save your predictions and access them later.</p>
+      <p>Create an account to save as many projects as you need and open them again later.</p>
       <button className="cta big" type="button" onClick={onLogin}>Log In</button>
       <button className="cta big secondary" type="button" onClick={onSignup}>Sign Up</button>
     </div>
@@ -184,7 +184,7 @@ export function ProjectsPanel({ user, projects, openProject, name, onName, onLoa
     <Sheet title="Saved projects" onClose={onClose}>
       {user ? (
         <>
-          <p className="sheet-note">Signed in as {user.name}.</p>
+          <p className="sheet-note">Signed in as {user.name}. Each name is a separate project, and you can keep as many as you need.</p>
           <div className="sheet-actions">
             <button className="text-button" type="button" onClick={onNew}>New project</button>
             <button className="text-button" type="button" onClick={onSignOut}>Log Out</button>

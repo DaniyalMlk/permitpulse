@@ -10,6 +10,8 @@ import { ResetPassword } from "./ResetPassword.jsx";
 import { Signup } from "./Signup.jsx";
 import { motion } from "./copy.js";
 import { forecast, initialValues, isoDate } from "./dates.js";
+import { scoreCopy } from "./modelStats.js";
+import { buildReport, downloadReport, reportFile, reportText } from "./report.js";
 
 function resetTokenFromLocation() {
   const path = window.location.pathname.replace(/\/$/, "") || "/";
@@ -26,6 +28,7 @@ export function App() {
   const [values, setValues] = useState(null);
   const [live, setLive] = useState(false);
   const [error, setError] = useState("");
+  const [conflicts, setConflicts] = useState([]);
   const [result, setResult] = useState(null);
   const [demo, setDemo] = useState(null);
   const [rows, setRows] = useState([]);
@@ -41,9 +44,31 @@ export function App() {
   const [accountNote, setAccountNote] = useState("");
   const [authIntent, setAuthIntent] = useState(null);
   const [resetToken, setResetToken] = useState(resetTokenFromLocation);
+  const [sharing, setSharing] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [shareNote, setShareNote] = useState("");
+  const shareRef = useRef(null);
   const resultRef = useRef(null);
   const latest = useRef(0);
   const timer = useRef(null);
+  const copyTimer = useRef(null);
+
+  useEffect(() => {
+    if (!shareOpen) return undefined;
+    function onPointer(event) {
+      if (!shareRef.current?.contains(event.target)) setShareOpen(false);
+    }
+    function onKey(event) {
+      if (event.key === "Escape") setShareOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [shareOpen]);
 
   useEffect(() => {
     let cancel = false;
@@ -112,14 +137,24 @@ export function App() {
     if (mine !== latest.current) return false;
     setError(ok ? "" : forecastResult.error || "Check the form and try again.");
     if (!ok) return false;
+    setConflicts(forecastResult.conflicts || []);
     setResult({ filing, start, result: forecastResult, inputs });
     return true;
   }
 
   useEffect(() => {
-    if (!live || !values) return undefined;
+    if (!values) return undefined;
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => update(), 250);
+    timer.current = setTimeout(async () => {
+      if (live) {
+        update();
+        return;
+      }
+      const mine = ++latest.current;
+      const [ok, forecastResult] = await forecast(filingDate, startDate, inputsFor(values));
+      if (mine !== latest.current || !ok) return;
+      setConflicts(forecastResult.conflicts || []);
+    }, 300);
     return () => clearTimeout(timer.current);
   }, [values, filingDate, startDate, live]);
 
@@ -293,6 +328,47 @@ export function App() {
     if (list.ok) setProjects(await list.json());
   }
 
+  async function shareReport(format) {
+    if (!model || !values || sharing) return;
+    setSharing(true);
+    setError("");
+    const inputs = inputsFor(values);
+    const [ok, forecastResult] = await forecast(filingDate, startDate, inputs);
+    setSharing(false);
+    if (!ok) {
+      setShareOpen(false);
+      setError(forecastResult.error || "Check the form and try again.");
+      return;
+    }
+    setResult({ filing: filingDate, start: startDate, result: forecastResult, inputs });
+    setConflicts(forecastResult.conflicts || []);
+    setLive(true);
+    const report = buildReport({
+      filing: filingDate,
+      start: startDate,
+      inputs,
+      result: forecastResult,
+      projectName: openProject ? projectName : "",
+      modelInputs: model.inputs,
+      scores: model.scores,
+    });
+    if (format === "copy") {
+      try {
+        await navigator.clipboard.writeText(reportText(report));
+        setCopied(true);
+        clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopied(false), 1600);
+      } catch {
+        setShareNote("Couldn't copy. Use Download text instead.");
+      }
+      return;
+    }
+    setShareOpen(false);
+    const slug = (openProject && projectName ? projectName : "forecast").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "forecast";
+    const file = reportFile(report, format);
+    downloadReport(`permitpulse-${slug}.${file.ext}`, file.blob);
+  }
+
   async function onSubmit(event) {
     event.preventDefault();
     clearTimeout(timer.current);
@@ -302,6 +378,8 @@ export function App() {
     }
   }
 
+  const scored = scoreCopy(model?.scores);
+
   return (
     <>
       <header className="topbar">
@@ -310,6 +388,23 @@ export function App() {
           <nav>
             <a href="#how">How it works</a>
             <a href="#data">The data</a>
+            <div className="share" ref={shareRef}>
+              <button type="button" className="account-button" aria-label="Share this forecast" aria-haspopup="menu" aria-expanded={shareOpen} disabled={sharing} onClick={() => { setShareNote(""); setShareOpen((open) => !open); }}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" d="M12 13V4m0 0L8 8m4-4l4 4M6 10v7a1 1 0 001 1h10a1 1 0 001-1v-7" />
+                </svg>
+              </button>
+              {shareOpen ? (
+                <div className="share-menu" role="menu" aria-label="Share this forecast">
+                  <p>Share this forecast</p>
+                  <button type="button" role="menuitem" disabled={sharing} onClick={() => shareReport("pdf")}>Download PDF</button>
+                  <button type="button" role="menuitem" disabled={sharing} onClick={() => shareReport("docx")}>Download Word</button>
+                  <button type="button" role="menuitem" disabled={sharing} onClick={() => shareReport("txt")}>Download text</button>
+                  <button type="button" role="menuitem" disabled={sharing} onClick={() => shareReport("copy")}>{copied ? "Copied" : "Copy text"}</button>
+                  {shareNote ? <p className="share-note">{shareNote}</p> : null}
+                </div>
+              ) : null}
+            </div>
             <UserButton onClick={openAccount} name={user?.name} />
             <a className="cta" href="#tool">Check my dates</a>
           </nav>
@@ -353,7 +448,7 @@ export function App() {
             <h2 className="section-title">How it works</h2>
             <ol className="steps">
               <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
-              <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described.</li>
+              <li><strong>We estimate the wait</strong>{scored ? scored.learned : "Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described."}</li>
               <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start instead.</li>
             </ol>
           </div>
@@ -370,7 +465,7 @@ export function App() {
                   <div className="part-head"><span className="n">1</span><h3>Dates</h3></div>
                   <div className="two">
                     <div className="q">
-                      <label className="q-label" htmlFor="filing_date">When do you file with DOB?</label>
+                      <label className="q-label" htmlFor="filing_date">When do you file with the Department of Buildings?</label>
                       <input className="control" type="date" id="filing_date" required value={filingDate} onChange={(event) => setFilingDate(event.target.value)} />
                     </div>
                     <div className="q">
@@ -384,7 +479,7 @@ export function App() {
                   <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
                   <div id="job">{model && values ? (
                     <>
-                      <DescriptionQuestion model={model} values={values} onChange={change} />
+                      <DescriptionQuestion model={model} values={values} onChange={change} conflicts={conflicts} />
                       <JobQuestions model={model} values={values} onChange={change} />
                     </>
                   ) : null}</div>
@@ -407,7 +502,7 @@ export function App() {
               <section className="card result" aria-live="polite" ref={resultRef}>
                 <h3>Your forecast</h3>
                 {result ? (
-                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} />
+                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} scores={model?.scores} />
                 ) : (
                   <div className="empty" id="waiting">
                     <p className="days">?<small>days</small></p>
@@ -425,22 +520,22 @@ export function App() {
             <div className="panel">
               <div>
                 <h2 className="section-title">The data behind it</h2>
-                <p>Every forecast comes from <strong>533,354 NYC Department of Buildings job filings</strong> from 2019 to 2026. The model learned from 70% of them. We kept the other 30% aside to test it.</p>
+                <p>{scored ? scored.intro : "Every forecast comes from 533,354 NYC Department of Buildings job filings from 2019 to 2026. The model learned from 70% of them. We kept the other 30% aside to test it."}</p>
                 <div className="compare">
-                  <div>
-                    <div className="label">Our forecast<b>off by 81 days</b></div>
-                    <div className="meter"><i className="ours" style={{ width: "67.1%" }} /></div>
-                  </div>
-                  <div>
-                    <div className="label">Our first model (v1)<b>off by 97 days</b></div>
-                    <div className="meter"><i className="plain" style={{ width: "80.9%" }} /></div>
-                  </div>
-                  <div>
-                    <div className="label">Guessing 103 days for every job<b>off by 120 days</b></div>
-                    <div className="meter"><i className="plain" style={{ width: "100%" }} /></div>
-                  </div>
+                  {(scored ? scored.bars : [
+                    { label: "Our forecast", miss: "off by 81 days", width: "67.1%", ours: true },
+                    { label: "Our first model (v1)", miss: "off by 97 days", width: "80.9%", ours: false },
+                    { label: "Guessing 103 days for every job", miss: "off by 120 days", width: "100%", ours: false },
+                  ]).map((bar) => (
+                    <div key={bar.label}>
+                      <div className="label">{bar.label}<b>{bar.miss}</b></div>
+                      <div className="meter"><i className={bar.ours ? "ours" : "plain"} style={{ width: bar.width }} /></div>
+                    </div>
+                  ))}
                 </div>
-                <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
+                {scored ? <ul className="score-list">{scored.lines.map((line) => <li key={line}>{line}</li>)}</ul> : (
+                  <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
+                )}
               </div>
               <div className="sample">
                 <table>

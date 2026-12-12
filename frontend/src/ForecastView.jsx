@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { motion, optionText, PLAIN } from "./copy.js";
 import { dayCount, longDate, shortDate, toDate } from "./dates.js";
+import { scoreCopy } from "./modelStats.js";
 
 const ICONS = {
   book: (
@@ -56,7 +57,7 @@ const addDays = (iso, days) => {
   return d;
 };
 
-export function ForecastView({ filing, start, result, inputs, demo }) {
+export function ForecastView({ filing, start, result, inputs, demo, scores }) {
   const daysRef = useRef(null);
   const fillRef = useRef(null);
   const pinRef = useRef(null);
@@ -142,11 +143,11 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
       <div className={"decision " + result.decision} ref={decisionRef}>
         <span className="icon">{ICONS[result.decision]}</span>
         <div>
-          {book ? `Book your crew for ${longDate(start)}.` : "Don't book your crew yet."}
+          {book ? `Book the crew for ${longDate(start)}.` : "Wait to book the crew."}
           <span>
             {book
-              ? (spare === 0 ? "The permit should be approved that same day." : `The permit should be approved about ${dayCount(spare)} before that.`)
-              : `The permit likely comes ${dayCount(-spare)} after your start day. Plan to start on or after ${longDate(result.approval_date)}.`}
+              ? (spare === 0 ? "The permit should be approved that same day." : `The permit should be approved about ${dayCount(spare)} before that day.`)
+              : `The permit likely comes ${dayCount(-spare)} after ${longDate(start)}. Plan to start on or after ${longDate(result.approval_date)}.`}
             {" "}{chanceText(result.chance_ready)} it's approved by your start day.
           </span>
         </div>
@@ -168,7 +169,7 @@ export function ForecastView({ filing, start, result, inputs, demo }) {
       {demo ? null : (
         <>
           <p className="live">Change any answer and this updates.</p>
-          <p className="fine">This is an estimate, not a promise. On filings it had never seen, it was off by about 81 days on average.</p>
+          <p className="fine">{scoreCopy(scores)?.fine || "This is an estimate, not a promise. On filings it had never seen, it was off by about 81 days on average."}</p>
         </>
       )}
     </div>

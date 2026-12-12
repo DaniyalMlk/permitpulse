@@ -14,8 +14,60 @@ import numpy as np
 
 FOLDER = Path(__file__).parent / "model_v2"
 SPEC = json.loads((FOLDER / "v2.json").read_text(encoding="utf-8"))
+SCORES = json.loads((FOLDER / "scores.json").read_text(encoding="utf-8"))
 TEXT = json.loads((FOLDER / "description.json").read_text(encoding="utf-8"))
 STOP_WORDS = set(TEXT["stop_words"])
+# "not a renovation" should not count as a renovation. These words are in the fitted stop list,
+# so they never became vocabulary entries. They only change which later word is kept.
+NEGATIONS = {"not", "no", "without", "never"}
+# Informal spellings people type in the calculator, folded onto the filing word the ridge
+# model actually estimated. Rare forms such as "reno" and "renovated" have unstable weights.
+ALIASES = {
+    "reno": "renovation",
+    "renovations": "renovation",
+    "renovate": "renovation",
+    "renovated": "renovation",
+    "renovating": "renovation",
+    "apts": "apartment",
+    "bldg": "building",
+    "bldgs": "building",
+    "demo": "demolition",
+    "demolish": "demolition",
+    "bath": "bathroom",
+    "baths": "bathroom",
+    "bedrooms": "bedroom",
+    "kitchens": "kitchen",
+    "sprinklers": "sprinkler",
+    "sidewalks": "sidewalk",
+    "facades": "facade",
+    "alterations": "alteration",
+    "remodel": "remodel",
+    "remodels": "remodel",
+    "remodeling": "remodel",
+    "remodeled": "remodel",
+    "remodelled": "remodel",
+}
+# Words in the description that disagree with the selected job type. Matched after aliasing.
+JOB_CONFLICTS = {
+    "New Building": ["renovation", "alteration", "remodel"],
+    "Full Demolition": ["renovation", "alteration", "remodel"],
+    "Alteration": ["new building", "full demolition"],
+    "Alteration CO": ["new building", "full demolition"],
+    "ALT-CO - New Building with Existing Elements to Remain": ["full demolition"],
+}
+JOB_LABELS = {
+    "New Building": "New building",
+    "Full Demolition": "Full demolition",
+    "Alteration": "Alteration",
+    "Alteration CO": "Alteration CO",
+    "ALT-CO - New Building with Existing Elements to Remain": "Rebuild, keeping parts",
+}
+# A checked or unchecked yes/no option, and the description phrase that talks about it.
+FLAG_CONFLICTS = {
+    "Curb Cut": ("curb cut", "curb cut"),
+    "Sprinkler": ("sprinkler", "sprinkler"),
+    "Shed": ("shed", "sidewalk shed"),
+}
 # "middle" predicts the expected wait (the forecast). The 10th, 50th and 90th percentile models
 # give the likely range and the chance of approval by a given day.
 def load_model(name):
@@ -92,9 +144,137 @@ def clean_inputs(inputs):
     return cleaned
 
 
-def description_score(text):
+def _alias(word):
+    return ALIASES.get(word, word)
+
+
+def _terms(words):
+    found = set(words)
+    found.update(f"{left} {right}" for left, right in zip(words, words[1:]))
+    return found
+
+
+def _phrase_mentioned(phrase, found):
+    return phrase in found
+
+
+def scan_description(text):
+    """Kept words, and phrases a negation removed. Short forms are folded onto filing words."""
+    raw = re.findall(TEXT["token_pattern"], text.lower())
+    words = []
+    negated = set()
+    signals = set()
+    index = 0
+    while index < len(raw):
+        word = raw[index]
+        if word in NEGATIONS:
+            index += 1
+            while index < len(raw) and raw[index] in STOP_WORDS and raw[index] not in NEGATIONS:
+                index += 1
+            if index >= len(raw) or raw[index] in NEGATIONS:
+                continue
+            first = _alias(raw[index])
+            nxt = index + 1
+            while nxt < len(raw) and raw[nxt] in STOP_WORDS and raw[nxt] not in NEGATIONS:
+                nxt += 1
+            if nxt < len(raw) and raw[nxt] not in NEGATIONS:
+                second = _alias(raw[nxt])
+                if f"{first} {second}" in TEXT["vocabulary"] or f"{first} {second}" in {"curb cut", "sidewalk shed", "new building", "full demolition"}:
+                    negated.update((first, second, f"{first} {second}"))
+                    index = nxt + 1
+                    continue
+            negated.add(first)
+            index += 1
+            continue
+        if word in STOP_WORDS:
+            if word == "full":
+                look = index + 1
+                while look < len(raw) and raw[look] in STOP_WORDS and raw[look] not in NEGATIONS:
+                    look += 1
+                if look < len(raw) and _alias(raw[look]) == "demolition":
+                    signals.add("full demolition")
+            index += 1
+            continue
+        words.append(_alias(word))
+        index += 1
+    return words, negated, signals
+
+
+def _mention(phrase):
+    names = {
+        "renovation": "a renovation",
+        "alteration": "an alteration",
+        "remodel": "a remodel",
+        "new building": "a new building",
+        "full demolition": "a full demolition",
+    }
+    return names.get(phrase, phrase)
+
+
+def _joined(phrases):
+    labels = [_mention(phrase) for phrase in phrases]
+    if len(labels) == 1:
+        return labels[0]
+    return f"{', '.join(labels[:-1])} and {labels[-1]}"
+
+
+def _without_phrases(words, phrases):
+    singles = {phrase for phrase in phrases if " " not in phrase}
+    pairs = {phrase for phrase in phrases if " " in phrase}
+    if "full demolition" in pairs:
+        singles.add("demolition")
+    kept = []
+    index = 0
+    while index < len(words):
+        if index + 1 < len(words) and f"{words[index]} {words[index + 1]}" in pairs:
+            index += 2
+            continue
+        if words[index] in singles:
+            index += 1
+            continue
+        kept.append(words[index])
+        index += 1
+    return kept
+
+
+def description_conflicts(answers):
+    """Sentences pointing out a description that disagrees with a selected option."""
+    words, negated, signals = scan_description(answers.get("Job Description") or "")
+    present = _terms(words) | signals
+    messages = []
+    job = answers.get("Job Type")
+    job_phrases = [phrase for phrase in JOB_CONFLICTS.get(job, []) if _phrase_mentioned(phrase, present)]
+    if job_phrases:
+        messages.append(
+            f"The description mentions {_joined(job_phrases)}, which contradicts {JOB_LABELS[job]}. Those words are left out of the forecast."
+        )
+    for flag, (phrase, label) in FLAG_CONFLICTS.items():
+        if answers.get(flag):
+            if _phrase_mentioned(phrase, negated):
+                messages.append(
+                    f"The description says there is no {label}, but {label[0].upper()}{label[1:]} is selected. The forecast keeps the selected option."
+                )
+        elif _phrase_mentioned(phrase, present):
+            messages.append(
+                f"The description mentions a {label}, but that option is off. Those words are left out of the forecast."
+            )
+    return messages
+
+
+def _dropped_phrases(answers, words, signals):
+    present = _terms(words) | signals
+    dropped = [phrase for phrase in JOB_CONFLICTS.get(answers.get("Job Type"), []) if _phrase_mentioned(phrase, present)]
+    for flag, (phrase, _label) in FLAG_CONFLICTS.items():
+        if not answers.get(flag) and _phrase_mentioned(phrase, present):
+            dropped.append(phrase)
+    return dropped
+
+
+def description_score(text, answers=None):
     """The fitted TF-IDF + ridge score of the job description, in days (same steps as scikit-learn)."""
-    words = [w for w in re.findall(TEXT["token_pattern"], text.lower()) if w not in STOP_WORDS]
+    words, _negated, signals = scan_description(text)
+    if answers:
+        words = _without_phrases(words, _dropped_phrases(answers, words, signals))
     counts = {}
     for term in words + [f"{a} {b}" for a, b in zip(words, words[1:])]:
         j = TEXT["vocabulary"].get(term)
@@ -115,7 +295,7 @@ def model_row(answers):
         "Special Inspection Count": answers["Special Inspection Count"],
         **{name: 1.0 if answers[name] else 0.0 for name in FLAGS},
         "log Cost": math.log1p(cost), "Cost Missing": 0.0, "Cost Zero": 1.0 if cost == 0 else 0.0,
-        "Description Score": description_score(answers["Job Description"]),
+        "Description Score": description_score(answers["Job Description"], answers),
     }
     row = []
     for name in SPEC["features"]:
@@ -170,4 +350,5 @@ def forecast(inputs, filing_date, start_date):
         "chance_ready": round(chance_ready((start_date - filing_date).days, low, median, high), 2),
         "typical_days": round(float(parts[-1])),
         "drivers": drivers,
+        "conflicts": description_conflicts(answers),
     }
