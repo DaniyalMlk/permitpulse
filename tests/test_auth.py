@@ -165,8 +165,11 @@ def test_guest_forecast(client):
     response = client.post("/api/forecast", json=forecast_body())
     assert response.status_code == 200
     body = response.get_json()
-    assert "days" in body
-    assert "decision" in body
+    assert body["unit"] == "calendar_days"
+    assert body["target"] == "first_permit_date"
+    assert "drivers" not in body
+    assert "chance_ready" not in body
+    assert "decision" not in body
 
 
 def test_guest_cannot_open_private_routes(client):

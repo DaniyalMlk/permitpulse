@@ -5,7 +5,7 @@ import { ForecastView } from "./ForecastView.jsx";
 import { ForgotPassword } from "./ForgotPassword.jsx";
 import { Login } from "./Login.jsx";
 import { Profile } from "./Profile.jsx";
-import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
+import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { ResetPassword } from "./ResetPassword.jsx";
 import { Signup } from "./Signup.jsx";
 import { VerifyEmail } from "./VerifyEmail.jsx";
@@ -322,7 +322,7 @@ export function App() {
           <div className="wrap">
             <div>
               <h1><span>Will your permit</span><span>be ready when</span><span>work starts?</span></h1>
-              <p className="lead">In New York City, work can't begin until the Department of Buildings approves your permit. Book a crew too early and you pay them to wait. Answer a few questions and we'll estimate when your permit will be approved.</p>
+              <p className="lead">PermitPulse estimates calendar days from a NYC DOB job filing to its first permit date. Compare that estimate with the day you want work to start. A first permit does not mean every approval required before construction can begin.</p>
               <div className="actions">
                 <a className="cta big" href="#tool">Check my dates</a>
                 <a className="link" href="#how">How it works</a>
@@ -330,18 +330,18 @@ export function App() {
             </div>
             <div className="posted" aria-live="polite">
               <span className="sticker">Example</span>
-              <p className="about">A $2.5 million new building, plans checked by a city examiner, filed today. Work is planned 60 days from now.</p>
-              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} inputs={demo.inputs} /> : (
+              <p className="about">Illustrative example. A $2.5 million new building, plans checked by a city examiner, filed today, with work planned 60 days out. The numbers are this model's estimate for that sample job, not your filing.</p>
+              {demo ? <ForecastView demo filing={demo.filing} start={demo.start} result={demo.result} /> : (
                 <div className="fc" id="demo_fc">
-                  <p className="kicker">Permit likely approved in</p>
+                  <p className="kicker">Estimated calendar days to first permit</p>
                   <p className="days">0<small>days</small></p>
                   <p className="approval">&nbsp;</p>
                   <div className="timeline"><div className="track" /><div className="fill" /><div className="gap" /><div className="pin" /></div>
                   <p className="filed">&nbsp;</p>
                   <ul className="key">
-                    <li><i className="sw-fill" />Waiting for the permit</li>
-                    <li><i className="sw-pin" />Day work starts<b /></li>
-                    <li><i className="sw-gap" />A booked crew would sit idle<b /></li>
+                    <li><i className="sw-fill" />Waiting for the first permit</li>
+                    <li><i className="sw-pin" />Planned start<b /></li>
+                    <li><i className="sw-gap" />Estimated difference<b /></li>
                   </ul>
                   <div className="decision" />
                 </div>
@@ -355,8 +355,8 @@ export function App() {
             <h2 className="section-title">How it works</h2>
             <ol className="steps">
               <li><strong>Answer a few questions</strong>What the job is, who checks the plans, where it is and how big. The most common answers are already picked.</li>
-              <li><strong>We estimate the wait</strong>Our model learned from 533,354 real NYC permit filings from 2019 to 2026, including how each job was described.</li>
-              <li><strong>Book or wait</strong>If the permit should be ready by your start day, book the crew. If not, we tell you when to start instead.</li>
+              <li><strong>We estimate the wait</strong>The model was trained on 533,354 NYC DOB job filings from 2019 to 2026. It estimates calendar days to the first permit date.</li>
+              <li><strong>Compare the dates</strong>The result shows the median estimate, a 10th-to-90th-percentile range, and how that compares with your planned start. It does not tell you to book a crew.</li>
             </ol>
           </div>
         </section>
@@ -384,12 +384,7 @@ export function App() {
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">2</span><h3>The job</h3></div>
-                  <div id="job">{model && values ? (
-                    <>
-                      <DescriptionQuestion model={model} values={values} onChange={change} />
-                      <JobQuestions model={model} values={values} onChange={change} />
-                    </>
-                  ) : null}</div>
+                  <div id="job">{model && values ? <JobQuestions model={model} values={values} onChange={change} /> : null}</div>
                 </div>
                 <div className="part">
                   <div className="part-head"><span className="n">3</span><h3>Size</h3></div>
@@ -409,7 +404,7 @@ export function App() {
               <section className="card result" aria-live="polite" ref={resultRef}>
                 <h3>Your forecast</h3>
                 {result ? (
-                  <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} />
+                  <ForecastView filing={result.filing} start={result.start} result={result.result} />
                 ) : (
                   <div className="empty" id="waiting">
                     <p className="days">?<small>days</small></p>
@@ -442,12 +437,12 @@ export function App() {
                     <div className="meter"><i className="plain" style={{ width: "100%" }} /></div>
                   </div>
                 </div>
-                <p>Average miss on the same 160,006 test filings. Shorter is better. The likely range we show held the real wait for 79% of them.</p>
+                <p>Reported average miss on the 160,006 filings held out from training. Shorter is better. On that test set, the 10th-to-90th-percentile range covered the recorded wait for 79% of filings. That is a test-set result, not a guarantee for a new filing.</p>
               </div>
               <div className="sample">
                 <table>
                   <caption>A few filings from our database</caption>
-                  <thead><tr><th>Job filing</th><th>Job type</th><th className="num">Days to permit</th></tr></thead>
+                  <thead><tr><th>Job filing</th><th>Job type</th><th className="num">Calendar days to first permit</th></tr></thead>
                   <tbody>
                     {rows.map((row) => (
                       <tr key={row.job_filing_number}>

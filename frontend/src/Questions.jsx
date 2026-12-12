@@ -207,23 +207,3 @@ export function ExtraQuestions({ model, values, onChange }) {
   );
 }
 
-export function DescriptionQuestion({ model, values, onChange }) {
-  const input = model.inputs.find((x) => x.type === "text");
-  if (!input) return null;
-  const info = PLAIN[input.name] || {};
-  return (
-    <div className="q">
-      <label className="q-label" htmlFor="job_description">{info.question || input.label}</label>
-      {info.hint ? <span className="q-hint">{info.hint}</span> : null}
-      <textarea
-        id="job_description"
-        className="control"
-        rows={3}
-        maxLength={input.max}
-        placeholder={info.placeholder}
-        value={values[input.name] ?? ""}
-        onChange={(event) => onChange(input.name, event.target.value)}
-      />
-    </div>
-  );
-}

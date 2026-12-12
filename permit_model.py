@@ -1,7 +1,7 @@
 """PermitPulse v2: the fitted LightGBM models from the permitpulse-model repo (train_v2.py).
 
 Nothing is fitted here. This file loads the fitted files in model_v2/, turns a contractor's answers
-into the model's inputs, and reads off the forecast, the likely range, and what moves the forecast.
+into the model's inputs, and reads off the median and the percentile estimates.
 """
 import json
 import math
@@ -16,8 +16,9 @@ FOLDER = Path(__file__).parent / "model_v2"
 SPEC = json.loads((FOLDER / "v2.json").read_text(encoding="utf-8"))
 TEXT = json.loads((FOLDER / "description.json").read_text(encoding="utf-8"))
 STOP_WORDS = set(TEXT["stop_words"])
-# "middle" predicts the expected wait (the forecast). The 10th, 50th and 90th percentile models
-# give the likely range and the chance of approval by a given day.
+# "low", "median", and "high" are the 10th, 50th, and 90th percentile models.
+# The headline date uses the median. The average-wait model stays in the bundle and is not shown.
+# The target in v2.json is calendar days to the first permit.
 def load_model(name):
     # Git checkouts on Windows can turn the model text into CRLF, which LightGBM rejects.
     text = (FOLDER / f"{name}.txt").read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
@@ -49,11 +50,6 @@ INPUTS = [
     {"name": "Job Description", "label": "Job description", "type": "text", "max": 2000, "default": ""},
 ]
 FLAGS = [x["name"] for x in INPUTS if x["type"] == "yes/no"]
-# Which answer each model input comes from, for "what moves your forecast"
-SOURCE = {
-    "log Cost": "Estimated Cost", "Cost Missing": "Estimated Cost", "Cost Zero": "Estimated Cost",
-    "Description Score": "Job Description",
-}
 
 
 def default_value(x):
@@ -127,47 +123,46 @@ def model_row(answers):
     return np.array([row])
 
 
-def chance_ready(days_until_start, low, median, high):
-    """Share of similar filings approved by the start day, read off the 10th, 50th and 90th percentiles."""
-    median = max(median, low + 0.5)
-    high = max(high, median + 0.5)
-    return float(np.interp(days_until_start, [low, median, high], [0.1, 0.5, 0.9]))
+def finite_days(value):
+    """A model output in calendar days. Missing or non-finite values are rejected, not guessed."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("The forecast could not be calculated. Try again.") from None
+    if not math.isfinite(number):
+        raise ValueError("The forecast could not be calculated. Try again.")
+    return number
 
 
-def decide(approval_date, start_date):
-    """Decision rule: book the crew only if the permit should be approved by the day work starts."""
-    return "book" if approval_date <= start_date else "wait"
+def read_percentiles(low, median, high):
+    """Return the three model outputs unchanged. Crossing is left for the page to handle."""
+    return finite_days(low), finite_days(median), finite_days(high)
+
+
+def add_calendar_days(start, days):
+    """Add calendar days, including weekends. The fitted target is not business days."""
+    return start + timedelta(days=int(days))
 
 
 def forecast(inputs, filing_date, start_date):
     answers = clean_inputs(inputs)
     X = model_row(answers)
-    expected = max(0.0, float(MODELS["middle"].predict(X)[0]))
-    median = max(0.0, float(MODELS["median"].predict(X)[0]))
-    low = min(max(0.0, float(MODELS["low"].predict(X)[0])), median, expected)
-    high = max(float(MODELS["high"].predict(X)[0]), median, expected)
-    days = round(expected)
-    approval_date = filing_date + timedelta(days=days)
-
-    # What moves the forecast: each answer's share of the gap from a typical filing (TreeSHAP)
-    parts = MODELS["middle"].predict(X, pred_contrib=True)[0]
-    moved = {}
-    for name, part in zip(SPEC["features"], parts[:-1]):
-        source = SOURCE.get(name, name)
-        moved[source] = moved.get(source, 0.0) + float(part)
-    drivers = [
-        {"name": name, "days": round(value)}
-        for name, value in sorted(moved.items(), key=lambda item: -abs(item[1]))
-        if abs(value) >= 1
-    ][:4]
+    low, median, high = read_percentiles(
+        MODELS["low"].predict(X)[0],
+        MODELS["median"].predict(X)[0],
+        MODELS["high"].predict(X)[0],
+    )
+    low_days = round(low)
+    days = round(median)
+    high_days = round(high)
+    approval_date = add_calendar_days(filing_date, days)
 
     return {
         "days": days,
+        "unit": "calendar_days",
+        "target": "first_permit_date",
         "approval_date": approval_date.isoformat(),
-        "decision": decide(approval_date, start_date),
-        "low_days": round(low),
-        "high_days": round(high),
-        "chance_ready": round(chance_ready((start_date - filing_date).days, low, median, high), 2),
-        "typical_days": round(float(parts[-1])),
-        "drivers": drivers,
+        "low_days": low_days,
+        "high_days": high_days,
+        "gap_days": (approval_date - start_date).days,
     }

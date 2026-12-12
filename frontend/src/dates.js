@@ -5,6 +5,11 @@ export function isoDate(daysFromToday) {
 }
 
 export const toDate = (iso) => new Date(iso + "T00:00");
+export const isoFromDate = (d) => {
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${month}-${day}`;
+};
 export const longDate = (iso) => toDate(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 export const shortDate = (iso) => toDate(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 export const dayCount = (n) => n === 1 ? "1 day" : `${n.toLocaleString("en-US")} days`;

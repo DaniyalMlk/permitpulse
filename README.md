@@ -2,9 +2,9 @@
 
 TECH-UB 24 Fall 2026 team project: Daniyal Malik, Walter Kusuma, Allan You, Justin Sun, Jiayi "Kalem" Xu.
 
-A Flask backend and a React page. The page shows a sample of NYC permit filings from our Postgres database. Fill in a filing and the day you want work to start, press **Check my dates**, and it shows the predicted days to approval, the likely range, the chance the permit is ready by your start day, what moves the forecast, and whether to book your crew for that day. Anyone can run a forecast. An email and password account can save projects and default answers.
+A Flask backend and a React page. The page shows a sample of NYC permit filings from our Postgres database. Fill in a filing and the day you want work to start, press **Check my dates**, and it shows the median calendar-day estimate to the first permit date, the 10th-to-90th-percentile range, and how that date compares with the planned start. Anyone can run a forecast. An email and password account can save projects and default answers.
 
-All modeling code (data, fitting, evaluation) lives in the model repo, [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model). This app holds only the fitted model and the decision rule.
+All modeling code (data, fitting, evaluation) lives in the model repo, [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model). This app holds only the fitted model and applies it.
 
 ## Files
 
@@ -13,7 +13,7 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 | `main.py` | Flask backend: serves the built page, reads the database sample, saved projects, and the `/api/forecast` endpoint |
 | `auth.py` | Email/password accounts, profile, password reset, and the legacy Google/GitHub routes |
 | `mailer.py` | Sends password-reset email, or writes it to `dev_mailbox/` in local development |
-| `permit_model.py` | Applies the fitted v2 model: turns the answers into model inputs, reads off the forecast, range and drivers, and the decision rule. No fitting |
+| `permit_model.py` | Applies the fitted v2 model: turns the answers into model inputs and reads off the median and the percentile estimates. No fitting |
 | `model_v2/` | The fitted v2 files, copied from the model repo (`train_v2.py`): four LightGBM models, the job-description model, and the input list |
 | `frontend/` | The React page (Vite). `npm run build` writes `frontend/dist`, which Flask serves |
 | `static/` | The Archivo font (SIL Open Font License). The React app copies it into `frontend/public/static` |
@@ -23,19 +23,17 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 | `requirements.txt` | Python packages |
 | `hello.py` | The team's hello-world program |
 
-## Model and decision
+## Model
 
-v2 replaced v1 behind the same endpoint, `POST /api/forecast`, with the same request and the same `days`, `approval_date` and `decision` in the answer.
+v2 replaced v1 behind the same endpoint, `POST /api/forecast`. The fitted target in `model_v2/v2.json` is calendar days from the filing date to the first permit date. It is not a business-day count, and it is not a prediction that construction can legally begin.
 
-- **Model:** LightGBM (gradient-boosted trees) on the answers to the form: job type, who checks the plans, owner, building code, borough, floor area, estimated cost, special inspections, the four yes/no questions, and a score of the job description. Fitted in [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model) by `train_v2.py`.
-- **Predicted days** = the main model's expected wait. A prediction below 0 is shown as 0.
-- **Likely range** = the 10th and 90th percentile models. On the held-out filings it held the real wait 79% of the time.
-- **Chance ready by the start day** = read off the 10th, 50th and 90th percentile models.
-- **What moves the forecast** = each answer's contribution compared with a typical filing (LightGBM's TreeSHAP values).
-- **Approval date** = filing date + predicted days.
-- **Decision:** if the approval date is on or before the day you want work to start, book the crew. Otherwise wait, and start on or after the approval date.
+- **Model:** four LightGBM regression models (average wait, 10th percentile, median, and 90th percentile) plus a text score for the job description. Fitted in [permitpulse-model](https://github.com/DaniyalMlk/permitpulse-model) by `train_v2.py`.
+- **Displayed days** = the median model, rounded on its own. The 10th and 90th percentile outputs are not raised or reordered.
+- **Estimated range** = those percentile estimates, shown only when the 10th percentile is at or below the median and the median is at or below the 90th. Otherwise the page says no interval is shown.
+- **First-permit date** = filing date plus the median calendar days, including weekends.
+- The page does not show feature contributions, an approval probability, or a crew-idle estimate. The reported test-set average miss (81 days) and 79% interval coverage are training-evaluation figures from the model repo, not a guarantee for a new filing.
 
-On the same 160,006 held-out filings as v1, v2 misses by 81 days on average, against 97 for v1 and 120 for guessing the average. The model repo README has the full comparison.
+On the same 160,006 held-out filings as v1, the model repo reports that v2 misses by 81 days on average, against 97 for v1 and 120 for guessing the average. This app does not recompute that evaluation.
 
 ## Run it locally
 
