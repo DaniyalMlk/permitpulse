@@ -3,7 +3,7 @@ import { apiFetch, readBody } from "./api.js";
 import { Sheet } from "./Account.jsx";
 import { validEmail } from "./validators.js";
 
-export function ForgotPassword({ onClose, onBack, onLogin }) {
+export function ForgotPassword({ onClose, onLogin }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -58,7 +58,6 @@ export function ForgotPassword({ onClose, onBack, onLogin }) {
         <p className="sheet-note" role="status">{message}</p>
         <button className="cta big" type="submit" disabled={pending}>{pending ? "Sending…" : "Send reset link"}</button>
         <button type="button" className="text-button" onClick={onLogin}>Back to log in</button>
-        <button type="button" className="text-button" onClick={onBack}>Back</button>
       </form>
     </Sheet>
   );

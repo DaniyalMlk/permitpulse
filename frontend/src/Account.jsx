@@ -120,7 +120,7 @@ export function AccountMenu({ user, onClose, onLogin, onSignup, onProfile, onPro
   );
 }
 
-export function PreferencesPanel({ model, user, values, onChange, onClose, onBack, onSignOut, onSaved, onLogin, onSignup, onUnauthorized }) {
+export function PreferencesPanel({ model, user, values, onChange, onClose, onSignOut, onSaved, onLogin, onSignup, onUnauthorized }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -168,7 +168,6 @@ export function PreferencesPanel({ model, user, values, onChange, onClose, onBac
           ) : null}
           <div className="sheet-actions">
             <button className="cta big" type="submit" disabled={pending}>{pending ? "Saving…" : "Save preferences"}</button>
-            <button className="text-button" type="button" onClick={onBack}>Back</button>
             <button className="text-button" type="button" onClick={onSignOut}>Log Out</button>
           </div>
           <p className="error" role="alert">{error}</p>
@@ -179,7 +178,7 @@ export function PreferencesPanel({ model, user, values, onChange, onClose, onBac
   );
 }
 
-export function ProjectsPanel({ user, projects, openProject, name, onName, onLoad, onNew, onUpdate, onCreate, onDelete, onClose, onBack, onSignOut, onLogin, onSignup, error, note }) {
+export function ProjectsPanel({ user, projects, openProject, name, onName, onLoad, onNew, onUpdate, onCreate, onDelete, onClose, onSignOut, onLogin, onSignup, error, note }) {
   const [confirming, setConfirming] = useState(null);
   return (
     <Sheet title="Saved projects" onClose={onClose}>
@@ -188,7 +187,6 @@ export function ProjectsPanel({ user, projects, openProject, name, onName, onLoa
           <p className="sheet-note">Signed in as {user.name}.</p>
           <div className="sheet-actions">
             <button className="text-button" type="button" onClick={onNew}>New project</button>
-            <button className="text-button" type="button" onClick={onBack}>Back</button>
             <button className="text-button" type="button" onClick={onSignOut}>Log Out</button>
           </div>
           {openProject ? <p className="open-project">Open: {openProject.name}</p> : null}

@@ -477,7 +477,6 @@ export function App() {
       {resetToken === null && panel === "login" ? (
         <Login
           onClose={closePanel}
-          onBack={() => setPanel("account")}
           onSignup={() => setPanel("signup")}
           onForgot={() => setPanel("forgot")}
           onSuccess={afterAuth}
@@ -486,7 +485,6 @@ export function App() {
       {resetToken === null && panel === "signup" ? (
         <Signup
           onClose={closePanel}
-          onBack={() => setPanel("account")}
           onLogin={() => setPanel("login")}
           onSuccess={afterAuth}
         />
@@ -494,7 +492,6 @@ export function App() {
       {resetToken === null && panel === "forgot" ? (
         <ForgotPassword
           onClose={closePanel}
-          onBack={() => setPanel("login")}
           onLogin={() => setPanel("login")}
         />
       ) : null}
@@ -502,7 +499,6 @@ export function App() {
         <Profile
           user={user}
           onClose={closePanel}
-          onBack={() => setPanel("account")}
           onUser={(next) => setUser((current) => ({ ...current, ...next }))}
           onProjects={openProjects}
           onPreferences={openPreferences}
@@ -517,7 +513,6 @@ export function App() {
           values={gearValues}
           onChange={(name, value) => setGearValues((current) => ({ ...(current || {}), [name]: value }))}
           onClose={closePanel}
-          onBack={() => setPanel("account")}
           onSignOut={signOut}
           onSaved={(inputs) => { setPreferences(inputs); setGearValues(inputs); }}
           onLogin={() => setPanel("login")}
@@ -538,7 +533,6 @@ export function App() {
           onCreate={() => saveProject(true)}
           onDelete={deleteProject}
           onClose={closePanel}
-          onBack={() => setPanel("account")}
           onSignOut={signOut}
           onLogin={() => setPanel("login")}
           onSignup={() => setPanel("signup")}

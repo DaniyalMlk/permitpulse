@@ -3,7 +3,7 @@ import { apiFetch, readBody } from "./api.js";
 import { Sheet } from "./Account.jsx";
 import { passwordProblem, validEmail } from "./validators.js";
 
-export function Signup({ onClose, onBack, onLogin, onSuccess }) {
+export function Signup({ onClose, onLogin, onSuccess }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -116,7 +116,6 @@ export function Signup({ onClose, onBack, onLogin, onSuccess }) {
           Already have an account?{" "}
           <button type="button" className="text-button" onClick={onLogin}>Log In</button>
         </p>
-        <button type="button" className="text-button" onClick={onBack}>Back</button>
       </form>
     </Sheet>
   );

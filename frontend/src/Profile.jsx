@@ -20,7 +20,7 @@ function Avatar() {
   );
 }
 
-export function Profile({ user, onClose, onBack, onUser, onProjects, onPreferences, onSignOut, onUnauthorized }) {
+export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSignOut, onUnauthorized }) {
   const [profile, setProfile] = useState(null);
   const [mode, setMode] = useState("view");
   const [name, setName] = useState(user?.name || "");
@@ -202,7 +202,6 @@ export function Profile({ user, onClose, onBack, onUser, onProjects, onPreferenc
 
       <p className="error" role="alert">{error}</p>
       <p className="sheet-note" role="status">{note}</p>
-      <button type="button" className="text-button" onClick={onBack}>Back</button>
     </Sheet>
   );
 }
