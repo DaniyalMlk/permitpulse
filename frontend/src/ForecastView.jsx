@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
-import { motion, optionText, PLAIN } from "./copy.js";
-import { dayCount, longDate, shortDate, toDate } from "./dates.js";
+import { useEffect, useId, useRef, useState } from "react";
+import { motion } from "./copy.js";
+import { dayCount, isoFromDate, longDate, shortDate, toDate } from "./dates.js";
+import { ABOUT_DAYS, ABOUT_RANGE, FINE_PRINT, calendarGap, rangeIsValid, rangeText, readyLine, verdictCopy } from "./forecastCopy.js";
 
 const ICONS = {
   book: (
@@ -15,49 +16,25 @@ const ICONS = {
   ),
 };
 
-const NOT_TICKED = {
-  "In Compliance with NYCECC": "No energy code statement",
-  "Curb Cut": "No curb cut",
-  "Sprinkler": "No sprinkler work",
-  "Shed": "No sidewalk shed",
-};
-
-/* One line per answer that moves the forecast, in the contractor's words */
-function driverText(name, inputs) {
-  const value = inputs[name];
-  const n = Number(value) || 0;
-  switch (name) {
-    case "Filing Review Type": return "Plans checked by " + optionText(name, value)[0].toLowerCase();
-    case "Job Type": return optionText(name, value)[0];
-    case "Owner Type": return "Owner: " + optionText(name, value)[0].toLowerCase();
-    case "Review Building Code": return (value === "Prior to 1968" ? "Pre-1968" : value) + " building code";
-    case "Borough": return "In " + value;
-    case "log Floor Area": return n.toLocaleString("en-US") + " sq ft of floor area";
-    case "Estimated Cost": return "$" + n.toLocaleString("en-US") + " job cost";
-    case "Special Inspection Count": return n === 1 ? "1 special inspection" : `${n} special inspections`;
-    case "Job Description": return value ? "What your job description says" : "No job description given";
-    default: {
-      const text = PLAIN[name];
-      if (value) return Array.isArray(text) ? text[0] : name;
-      return NOT_TICKED[name] || name;
-    }
-  }
-}
-
-function chanceText(chance) {
-  if (chance <= 0.1) return "Less than a 10% chance";
-  if (chance >= 0.9) return "Over a 90% chance";
-  const percent = Math.round(chance * 20) * 5;
-  return `About ${percent >= 80 ? "an" : "a"} ${percent}% chance`;
-}
-
 const addDays = (iso, days) => {
   const d = toDate(iso);
   d.setDate(d.getDate() + days);
   return d;
 };
 
-export function ForecastView({ filing, start, result, inputs }) {
+/* A small (i) next to a number. Tapping it opens one sentence about what the number means. */
+function Info({ label, text }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className="info" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>i</button>
+      <span className="info-text" id={id} hidden={!open}>{text}</span>
+    </>
+  );
+}
+
+export function ForecastView({ filing, start, result }) {
   const daysRef = useRef(null);
   const fillRef = useRef(null);
   const pinRef = useRef(null);
@@ -69,15 +46,18 @@ export function ForecastView({ filing, start, result, inputs }) {
   const runId = useRef(0);
   const first = useRef(true);
 
+  const valid = rangeIsValid(result.low_days, result.days, result.high_days);
   const t0 = toDate(filing);
   const tApprove = toDate(result.approval_date);
   const tStart = toDate(start);
-  const span = (Math.max(tApprove, tStart, t0.getTime() + 864e5) - t0) * 1.04;
-  const pct = (d) => Math.max(0, Math.min(100, ((d - t0) / span) * 100));
-  const spare = Math.round((tStart - tApprove) / 864e5);
-  const book = result.decision === "book";
   const tLow = addDays(filing, result.low_days);
   const tHigh = addDays(filing, result.high_days);
+  // The bar is long enough to show the whole likely range, the permit date and the start day
+  const span = (Math.max(tApprove, tStart, valid ? tHigh : 0, t0.getTime() + 864e5) - t0) * 1.04;
+  const pct = (d) => Math.max(0, Math.min(100, ((d - t0) / span) * 100));
+  const gap = calendarGap(result.approval_date, start);
+  const said = verdictCopy(result.approval_date, start);
+  const ready = readyLine(Math.round((tStart - t0) / 864e5), result.low_days, result.days, result.high_days);
 
   useEffect(() => {
     const node = daysRef.current;
@@ -106,11 +86,12 @@ export function ForecastView({ filing, start, result, inputs }) {
       fill.style.clipPath = clip(0, 0, "999px");
       void fill.offsetWidth;
     }
+    // The striped part is the wait after work was meant to start; it sits on top of the green wait
     const gapFrom = pct(Math.min(tStart, tApprove));
     pinRef.current.style.translate = pct(tStart) + "% 0";
-    gapRef.current.style.clipPath = clip(gapFrom, spare < 0 ? pct(tApprove) : gapFrom, "0 999px 999px 0");
+    gapRef.current.style.clipPath = clip(gapFrom, gap > 0 ? pct(tApprove) : gapFrom, "0 999px 999px 0");
     fill.style.clipPath = clip(0, pct(tApprove), "999px");
-    bandRef.current.style.clipPath = clip(pct(tLow), Math.max(pct(tLow), pct(tHigh)), "999px");
+    bandRef.current.style.clipPath = valid ? clip(pct(tLow), Math.max(pct(tLow), pct(tHigh)), "999px") : clip(0, 0, "999px");
     boxRef.current.classList.add("shown");
     if (!first.current && motion) {
       decisionRef.current.animate(
@@ -123,18 +104,15 @@ export function ForecastView({ filing, start, result, inputs }) {
 
   return (
     <div className="fc" ref={boxRef} id="fc">
-      <p className="kicker">Permit likely approved in</p>
+      <p className="kicker">First permit likely in <Info label="What this number means" text={ABOUT_DAYS} /></p>
       <p className="days" ref={daysRef} />
       <p className="approval">around <strong>{longDate(result.approval_date)}</strong></p>
-      <p className="range">Likely between <strong>{result.low_days} and {result.high_days} days</strong></p>
-      <div className={"decision " + result.decision} ref={decisionRef}>
-        <span className="icon">{ICONS[result.decision]}</span>
+      {valid ? <p className="range">{rangeText(result.low_days, result.days, result.high_days)} <Info label="What the likely range means" text={ABOUT_RANGE} /></p> : null}
+      <div className={"decision " + said.tone} ref={decisionRef}>
+        <span className="icon">{ICONS[said.tone]}</span>
         <div>
-          {book ? `Book your crew for ${longDate(start)}.` : "Don't book your crew yet."}
-          <span>
-            {book ? "" : `Plan to start on or after ${longDate(result.approval_date)}. `}
-            {chanceText(result.chance_ready)} the permit is ready in time.
-          </span>
+          {said.title}
+          <span>{said.detail}{ready ? ` ${ready}` : ""}</span>
         </div>
       </div>
       <div className="timeline">
@@ -146,25 +124,13 @@ export function ForecastView({ filing, start, result, inputs }) {
       </div>
       <p className="filed">Filed {shortDate(filing)}</p>
       <ul className="key">
-        <li><i className="sw-pin" />Day work starts<b>{shortDate(start)}</b></li>
-        <li hidden={spare >= 0}><i className="sw-gap" />A booked crew would sit idle<b>{dayCount(Math.max(0, -spare))}</b></li>
+        <li><i className="sw-fill" />Waiting for the permit<b>{shortDate(result.approval_date)}</b></li>
+        {valid ? <li><i className="sw-band" />Likely range<b>{shortDate(isoFromDate(tLow))} to {shortDate(isoFromDate(tHigh))}</b></li> : null}
+        <li><i className="sw-pin" />Work starts<b>{shortDate(start)}</b></li>
+        {gap > 0 ? <li><i className="sw-gap" />A booked crew would wait<b>{dayCount(gap)}</b></li> : null}
       </ul>
-      {!result.drivers?.length ? null : (
-        <details className="drivers">
-          <summary>Why {dayCount(result.days)}?</summary>
-          <p>A typical filing takes {dayCount(result.typical_days)}. Your answers change that:</p>
-          <ul>
-            {result.drivers.map((driver) => (
-              <li key={driver.name}>
-                <span>{driverText(driver.name, inputs || {})}</span>
-                <b className={driver.days > 0 ? "up" : "down"}>{driver.days > 0 ? "+" : "−"}{dayCount(Math.abs(driver.days))}</b>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
       <p className="live">Change any answer and this updates.</p>
-      <p className="fine">An estimate, not a promise.</p>
+      <p className="fine">{FINE_PRINT}</p>
     </div>
   );
 }

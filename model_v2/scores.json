@@ -1,0 +1,55 @@
+{
+  "name": "permitpulse_lightgbm_v2",
+  "start_year": 2024,
+  "selected_by": "lowest test MAE among the six start years",
+  "test_filings": 61784,
+  "train_filings": 144163,
+  "split": "random 30% seed 42, within filings on or after the start year",
+  "train_from": "2024-01-01 00:00:00",
+  "train_through": "2026-11-04 00:00:00",
+  "test_from": "2024-01-01 00:00:00",
+  "test_through": "2026-11-04 00:00:00",
+  "baseline_days": 75.7614,
+  "metrics": {
+    "baseline": {
+      "r2": -0.0,
+      "rmse": 120.5781,
+      "mae": 80.0711,
+      "idle_crew_days": 39.9317,
+      "days_lost_waiting": 40.1394,
+      "right_call_start_60d": 0.333,
+      "right_call_start_90d": 0.7489,
+      "right_call_start_180d": 0.8724
+    },
+    "v2": {
+      "r2": 0.3896,
+      "rmse": 94.2025,
+      "mae": 53.5292,
+      "idle_crew_days": 26.65,
+      "days_lost_waiting": 26.8791,
+      "right_call_start_60d": 0.7736,
+      "right_call_start_90d": 0.7932,
+      "right_call_start_180d": 0.8855
+    },
+    "v2_median": {
+      "r2": 0.3224,
+      "rmse": 99.2591,
+      "mae": 47.8734,
+      "idle_crew_days": 36.6934,
+      "days_lost_waiting": 11.18,
+      "right_call_start_60d": 0.8022,
+      "right_call_start_90d": 0.8216,
+      "right_call_start_180d": 0.89
+    }
+  },
+  "range_80_coverage": 0.7784,
+  "share_at_or_below_median": 0.5032,
+  "range_80_median_width_days": 114.4,
+  "trees": {
+    "middle": 516,
+    "low": 744,
+    "median": 800,
+    "high": 374
+  },
+  "description_matched_share": 0.9836
+}

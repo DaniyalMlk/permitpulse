@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { apiFetch, readBody } from "./api.js";
 import { ForecastView } from "./ForecastView.jsx";
 import { DescriptionQuestion, ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 import { motion } from "./copy.js";
-import { saveDraft } from "./dates.js";
 import { Link, navigate } from "./router.jsx";
 
 /* The four stages of a first check. After the first forecast, all of them sit on one page. */
@@ -18,7 +18,7 @@ function DateFields({ filingDate, startDate, onFilingDate, onStartDate }) {
     <>
       <div className="two">
         <div className="q">
-          <label className="q-label" htmlFor="filing_date">When do you file with DOB?</label>
+          <label className="q-label" htmlFor="filing_date">When do you file with the Department of Buildings?</label>
           <input className="control" type="date" id="filing_date" required value={filingDate} onChange={(event) => onFilingDate(event.target.value)} />
         </div>
         <div className="q">
@@ -32,10 +32,10 @@ function DateFields({ filingDate, startDate, onFilingDate, onStartDate }) {
 }
 
 function StageQuestions({ stage, props }) {
-  const { model, values, onChange } = props;
+  const { model, values, onChange, result } = props;
   if (stage === 0) return <DateFields {...props} />;
   if (!model || !values) return null;
-  if (stage === 1) return <><DescriptionQuestion model={model} values={values} onChange={onChange} /><JobQuestions model={model} values={values} onChange={onChange} /></>;
+  if (stage === 1) return <><DescriptionQuestion model={model} values={values} onChange={onChange} conflicts={result?.result?.conflicts} /><JobQuestions model={model} values={values} onChange={onChange} /></>;
   if (stage === 2) return <SizeQuestions model={model} values={values} onChange={onChange} />;
   return <ExtraQuestions model={model} values={values} onChange={onChange} />;
 }
@@ -103,7 +103,7 @@ function Guided(props) {
 }
 
 /* Save under the forecast: name it and save, or sign in first */
-function SaveBar({ user, openProject, draft, onSaved }) {
+function SaveBar({ user, openProject, draft, onSaved, onExpired }) {
   const [name, setName] = useState(openProject?.name || "");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -125,7 +125,7 @@ function SaveBar({ user, openProject, draft, onSaved }) {
     return (
       <div className="savebar">
         <p><strong>Want to keep this job?</strong></p>
-        <button className="cta" type="button" onClick={() => { saveDraft(draft()); navigate("/sign-in?next=/check"); }}>Sign in to save it</button>
+        <button className="cta" type="button" onClick={() => navigate("/sign-in?next=/check")}>Log in to save it</button>
       </div>
     );
   }
@@ -133,12 +133,16 @@ function SaveBar({ user, openProject, draft, onSaved }) {
   async function save(creating) {
     setNote("");
     setError("");
-    const response = await fetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
+    const response = await apiFetch(creating ? "/api/projects" : `/api/projects/${openProject.id}`, {
       method: creating ? "POST" : "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, ...draft() }),
     });
-    const body = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      onExpired();
+      return;
+    }
+    const body = await readBody(response);
     if (!response.ok) {
       setError(body.error || "Couldn't save this job.");
       return;
@@ -162,8 +166,39 @@ function SaveBar({ user, openProject, draft, onSaved }) {
   );
 }
 
+/* The forecast as a file to send on: PDF, Word, or text to paste */
+function DownloadRow({ onDownload }) {
+  const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState("");
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  async function copy() {
+    setNote("");
+    if (await onDownload("copy")) {
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1600);
+    } else {
+      setNote("Couldn't copy. Download the PDF instead.");
+    }
+  }
+
+  return (
+    <div className="download-row">
+      <p className="download-label">Send it on</p>
+      <div className="download-buttons">
+        <button className="chip-button" type="button" onClick={() => onDownload("pdf")}>Download PDF</button>
+        <button className="chip-button" type="button" onClick={() => onDownload("docx")}>Word</button>
+        <button className="chip-button" type="button" onClick={copy}>{copied ? "Copied" : "Copy text"}</button>
+      </div>
+      {note ? <p className="error" role="alert">{note}</p> : null}
+    </div>
+  );
+}
+
 function Full(props) {
-  const { result, error, onSubmit, user, openProject, onSaved, draft } = props;
+  const { result, error, onSubmit, user, openProject, onSaved, onExpired, onDownload, draft } = props;
   const resultRef = useRef(null);
 
   async function submit(event) {
@@ -188,7 +223,8 @@ function Full(props) {
           <h3>Your forecast</h3>
           {result ? <ForecastView filing={result.filing} start={result.start} result={result.result} inputs={result.inputs} /> : null}
         </section>
-        {result ? <SaveBar user={user} openProject={openProject} draft={draft} onSaved={onSaved} /> : null}
+        {result ? <DownloadRow onDownload={onDownload} /> : null}
+        {result ? <SaveBar user={user} openProject={openProject} draft={draft} onSaved={onSaved} onExpired={onExpired} /> : null}
       </div>
     </div>
   );

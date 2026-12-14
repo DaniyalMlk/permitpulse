@@ -1,8 +1,23 @@
 import { useEffect, useState } from "react";
+import { apiFetch, readBody } from "./api.js";
 import { ExtraQuestions, JobQuestions, SizeQuestions } from "./Questions.jsx";
 
+/* The frame every sign-in step sits in: one card on its own page, no pop-up */
+export function AuthCard({ title, children }) {
+  return (
+    <section className="page-top narrow-page">
+      <div className="wrap">
+        <div className="card signin-card">
+          <h1>{title}</h1>
+          {children}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* The answers a new job starts from */
-export function DefaultsForm({ model, preferences, onSaved }) {
+export function DefaultsForm({ model, preferences, onSaved, onExpired }) {
   const [values, setValues] = useState(preferences);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -13,12 +28,16 @@ export function DefaultsForm({ model, preferences, onSaved }) {
     event.preventDefault();
     setNote("");
     setError("");
-    const response = await fetch("/api/preferences", {
+    const response = await apiFetch("/api/preferences", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ inputs: values }),
     });
-    const body = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      onExpired();
+      return;
+    }
+    const body = await readBody(response);
     if (!response.ok) {
       setError(body.error || "Couldn't save your usual answers.");
       return;

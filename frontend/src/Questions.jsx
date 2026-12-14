@@ -207,7 +207,7 @@ export function ExtraQuestions({ model, values, onChange }) {
   );
 }
 
-export function DescriptionQuestion({ model, values, onChange }) {
+export function DescriptionQuestion({ model, values, onChange, conflicts }) {
   const input = model.inputs.find((x) => x.type === "text");
   if (!input) return null;
   const info = PLAIN[input.name] || {};
@@ -224,6 +224,7 @@ export function DescriptionQuestion({ model, values, onChange }) {
         value={values[input.name] ?? ""}
         onChange={(event) => onChange(input.name, event.target.value)}
       />
+      {(conflicts || []).map((text) => <p className="conflict" role="status" key={text}>{text}</p>)}
     </div>
   );
 }

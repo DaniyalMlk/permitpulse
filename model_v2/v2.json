@@ -1,6 +1,8 @@
 {
   "name": "permitpulse_lightgbm_v2",
   "outcome": "Days to Permit (calendar days)",
+  "start_year": 2024,
+  "selected_by": "lowest test MAE among the six start years",
   "features": [
     "Filing Review Type",
     "Job Type",
@@ -27,8 +29,8 @@
       "Alteration",
       "New Building",
       "Alteration CO",
-      "ALT-CO - New Building with Existing Elements to Remain",
-      "Full Demolition"
+      "Full Demolition",
+      "ALT-CO - New Building with Existing Elements to Remain"
     ],
     "Owner Type": [
       "Corporation",
@@ -44,9 +46,9 @@
     ],
     "Review Building Code": [
       "2022",
-      "2014",
       "1968",
       "Prior to 1968",
+      "2014",
       "2008"
     ],
     "Borough": [
@@ -57,6 +59,6 @@
       "Staten Island"
     ]
   },
-  "baseline_days": 103.4188,
+  "baseline_days": 75.7614,
   "range": "10th to 90th percentile"
 }

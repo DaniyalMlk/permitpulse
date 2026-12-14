@@ -1,37 +1,32 @@
+import { useState } from "react";
+import { AuthCard } from "./Account.jsx";
+import { ForgotPassword } from "./ForgotPassword.jsx";
+import { Login } from "./Login.jsx";
+import { Signup } from "./Signup.jsx";
 import { Link } from "./router.jsx";
 
-export function SignIn({ user }) {
-  const params = new URLSearchParams(window.location.search);
-  const next = params.get("next") === "/check" ? "/check" : "/projects";
-  const failed = params.get("auth") === "failed";
+/* Log in, create an account, or get a reset link: three steps of one page */
+export function SignIn({ user, onSignedIn }) {
+  const [mode, setMode] = useState(() => (new URLSearchParams(window.location.search).get("mode") === "signup" ? "signup" : "login"));
+
+  if (user) {
+    return (
+      <AuthCard title="You're logged in">
+        <p className="sheet-note">Logged in as {user.name.replace(/\.$/, "")}.</p>
+        <div className="sheet-actions">
+          <Link className="cta big" to="/projects">Go to my projects</Link>
+          <Link className="text-button" to="/check">Check a job</Link>
+        </div>
+      </AuthCard>
+    );
+  }
 
   return (
-    <section className="page-top narrow-page">
-      <div className="wrap">
-        <div className="card signin-card">
-          {user ? (
-            <>
-              <h1>You're signed in</h1>
-              <p className="sheet-note">Signed in as {user.name}.</p>
-              <div className="sheet-actions">
-                <Link className="cta big" to="/projects">Go to my projects</Link>
-                <Link className="text-button" to="/check">Check a job</Link>
-              </div>
-            </>
-          ) : (
-            <>
-              <h1>Sign in to save your jobs</h1>
-              <p>Come back to your jobs anytime and see if a forecast changes.</p>
-              {failed ? <p className="error" role="alert">Sign-in didn't finish. Try again.</p> : null}
-              <a className="cta big" href={`/api/auth/google?next=${next}`}>
-                Continue with Google
-              </a>
-              <p className="sheet-note">We keep only your name and email.</p>
-              <p className="signin-skip"><Link to="/check">Check dates without an account</Link></p>
-            </>
-          )}
-        </div>
-      </div>
-    </section>
+    <>
+      {mode === "login" ? <Login onSignup={() => setMode("signup")} onForgot={() => setMode("forgot")} onSuccess={onSignedIn} /> : null}
+      {mode === "signup" ? <Signup onLogin={() => setMode("login")} /> : null}
+      {mode === "forgot" ? <ForgotPassword onLogin={() => setMode("login")} /> : null}
+      <p className="signin-skip"><Link to="/check">Check dates without an account</Link></p>
+    </>
   );
 }

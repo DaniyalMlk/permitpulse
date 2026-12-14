@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { apiFetch, readBody, setCsrfToken } from "./api.js";
 import { Check } from "./Check.jsx";
 import { Home } from "./Home.jsx";
 import { Projects } from "./Projects.jsx";
+import { ResetPassword } from "./ResetPassword.jsx";
 import { SignIn } from "./SignIn.jsx";
-import { forecast, initialValues, isoDate, takeDraft } from "./dates.js";
+import { VerifyEmail } from "./VerifyEmail.jsx";
+import { forecast, initialValues, isoDate } from "./dates.js";
+import { buildReport, downloadReport, reportFile, reportText } from "./report.js";
 import { Link, navigate, usePath } from "./router.jsx";
 
 const WELCOMED = "permitpulse-welcomed";
@@ -16,10 +20,19 @@ function markWelcomed() {
   try { localStorage.setItem(WELCOMED, "1"); } catch { /* fine: it just shows again */ }
 }
 
+/* The token in an emailed link (reset password, confirm email), from the query or the hash */
+function linkToken() {
+  const query = new URLSearchParams(window.location.search).get("token");
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
+  return query || hash || "";
+}
+
+const AFTER_SIGN_IN = ["/check", "/projects"];
+
 export function App() {
   const path = usePath();
   const [model, setModel] = useState(null);
-  const [user, setUser] = useState(undefined); // undefined while loading, null when signed out
+  const [user, setUser] = useState(undefined); // undefined while loading, null when logged out
   const [preferences, setPreferences] = useState(null);
   const [filingDate, setFilingDate] = useState(isoDate(0));
   const [startDate, setStartDate] = useState(isoDate(60));
@@ -32,6 +45,7 @@ export function App() {
   const [welcome, setWelcome] = useState(false);
   const [focusDefaults, setFocusDefaults] = useState(0);
   const [barButton, setBarButton] = useState(false);
+  const [token] = useState(linkToken);
   const latest = useRef(0);
   const timer = useRef(null);
 
@@ -57,8 +71,10 @@ export function App() {
       try {
         const me = await fetch("/api/me");
         if (me.ok) {
-          signedIn = await me.json();
-          const pref = await (await fetch("/api/preferences")).json();
+          const account = await me.json();
+          setCsrfToken(account.csrf_token);
+          signedIn = { id: account.id, name: account.name, email: account.email, created_at: account.created_at };
+          const pref = await (await apiFetch("/api/preferences")).json();
           if (pref.inputs) {
             firstValues = { ...starting, ...pref.inputs };
             if (!cancel) setPreferences(firstValues);
@@ -67,30 +83,11 @@ export function App() {
       } catch { /* the forecast works without an account */ }
       if (cancel) return;
       setUser(signedIn);
-
-      // Back from Google's sign-in page: put back what was typed, and show the forecast again
-      const draft = takeDraft();
-      if (draft) {
-        const restored = { ...firstValues };
-        for (const [name, value] of Object.entries(draft.inputs || {})) restored[name] = value ?? "";
-        firstValues = restored;
-        if (draft.filing_date) setFilingDate(draft.filing_date);
-        if (draft.start_date) setStartDate(draft.start_date);
-        setLive(true);
-      }
       setValues(firstValues);
-
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("signed_in") && signedIn) {
-        if (!seenWelcome()) setWelcome(true);
-        window.history.replaceState({}, "", window.location.pathname);
-      }
 
       // The landing page's example: kitchen and bath renovation in Brooklyn, plans checked by a city examiner
       const demoInputs = { ...starting, "Job Type": "Alteration", "Filing Review Type": "Standard Plan Examination", "Borough": "Brooklyn", "Estimated Cost": 60000, "log Floor Area": 900, "Job Description": "Interior renovation of apartment, new kitchen and bathroom." };
-      const filing = isoDate(0);
-      const start = isoDate(60);
-      const [ok, demoResult] = await forecast(filing, start, demoInputs);
+      const [ok, demoResult] = await forecast(isoDate(0), isoDate(60), demoInputs);
       if (ok && !cancel) setDemo(demoResult);
     })();
     return () => { cancel = true; };
@@ -151,18 +148,75 @@ export function App() {
     navigate("/check");
   }
 
-  async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
+  function forgetAccount() {
+    setCsrfToken("");
     setUser(null);
     setPreferences(null);
     setOpenProject(null);
+  }
+
+  // The session ended on the server (logged out elsewhere, password changed): ask to log in again
+  function expired() {
+    forgetAccount();
+    navigate("/sign-in");
+  }
+
+  async function signOut() {
+    await apiFetch("/api/auth/logout", { method: "POST" });
+    forgetAccount();
     navigate("/");
+  }
+
+  async function signedIn(account) {
+    // A confirm-email link's token is used up; keep it out of the address bar and history
+    if (window.location.hash) window.history.replaceState({}, "", window.location.pathname + window.location.search);
+    setCsrfToken(account.csrf_token);
+    if (user && user.id !== account.id) setOpenProject(null);
+    setUser({ id: account.id, name: account.name, email: account.email, created_at: account.created_at });
+    try {
+      const response = await apiFetch("/api/preferences");
+      if (response.ok && model) {
+        const pref = await readBody(response);
+        if (pref.inputs) setPreferences({ ...initialValues(model), ...pref.inputs });
+      }
+    } catch { /* keep the forecast already on screen */ }
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (!seenWelcome()) setWelcome(true);
+    navigate(AFTER_SIGN_IN.includes(next) ? next : "/projects");
   }
 
   function closeWelcome() {
     markWelcomed();
     setWelcome(false);
   }
+
+  // The forecast on screen as a PDF, a Word file, or text on the clipboard
+  async function download(format) {
+    if (!result || !model) return false;
+    const report = buildReport({
+      filing: result.filing,
+      start: result.start,
+      inputs: result.inputs,
+      result: result.result,
+      projectName: openProject?.name || "",
+      modelInputs: model.inputs,
+      scores: model.scores,
+    });
+    if (format === "copy") {
+      try {
+        await navigator.clipboard.writeText(reportText(report));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    const slug = (openProject?.name || "forecast").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "forecast";
+    const file = reportFile(report, format);
+    downloadReport(`permitpulse-${slug}.${file.ext}`, file.blob);
+    return true;
+  }
+
+  const accountPage = ["/sign-in", "/reset-password", "/verify-email"].includes(path);
 
   return (
     <>
@@ -171,7 +225,7 @@ export function App() {
           <Link className="brand" to="/">PermitPulse</Link>
           <nav>
             {user ? <Link className={path === "/projects" ? "nav-link here" : "nav-link"} to="/projects">My projects</Link> : null}
-            {user === null && path !== "/sign-in" ? <Link className="nav-link" to="/sign-in">Sign in</Link> : null}
+            {user === null && !accountPage ? <Link className="nav-link" to="/sign-in">Log in</Link> : null}
             {path === "/" && barButton ? <Link className="cta bar-button" to="/check">Check my dates</Link> : null}
           </nav>
         </div>
@@ -193,11 +247,19 @@ export function App() {
             user={user}
             openProject={openProject}
             onSaved={setOpenProject}
+            onExpired={expired}
+            onDownload={download}
             onNewJob={newJob}
             draft={() => ({ filing_date: filingDate, start_date: startDate, inputs: inputsFor(values) })}
           />
         ) : null}
-        {path === "/sign-in" ? <SignIn user={user} /> : null}
+        {path === "/sign-in" ? <SignIn user={user} onSignedIn={signedIn} /> : null}
+        {path === "/reset-password" ? (
+          <ResetPassword token={token} onLogin={() => navigate("/sign-in")} onSessionCleared={forgetAccount} />
+        ) : null}
+        {path === "/verify-email" ? (
+          <VerifyEmail token={token} onLogin={() => navigate("/sign-in")} onSuccess={signedIn} />
+        ) : null}
         {path === "/projects" ? (
           <Projects
             model={model}
@@ -207,6 +269,8 @@ export function App() {
             onOpen={openSaved}
             onNewJob={newJob}
             onSignOut={signOut}
+            onUser={(next) => setUser((current) => ({ ...current, ...next }))}
+            onExpired={expired}
             focusDefaults={focusDefaults}
             welcome={welcome}
             onCloseWelcome={closeWelcome}

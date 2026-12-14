@@ -15,7 +15,7 @@ export const PLAIN = {
     hint: "Not sure? Ask your architect.",
     options: {
       "Professional Certification": ["Your architect or engineer", "They certify the plans themselves"],
-      "Standard Plan Examination": ["A city plan examiner", "DOB reviews the plans"],
+      "Standard Plan Examination": ["A city plan examiner", "The Department of Buildings reviews the plans"],
     },
   },
   "Owner Type": {
@@ -41,10 +41,10 @@ export const PLAIN = {
   "Borough": { question: "Which borough is the building in?" },
   "Job Description": {
     question: "Describe the work",
-    hint: "Optional, but it makes the forecast sharper.",
+    hint: "Optional, but it sharpens the forecast. Reno, renovation and renovated all count the same.",
     placeholder: "e.g. Interior renovation of a 2-bedroom apartment, new kitchen and bathroom, no change in use",
   },
-  "log Floor Area": { question: "How much floor area does the work cover?", hint: "A rough number is fine." },
+  "log Floor Area": { question: "How much floor area does the work cover?", hint: "In square feet. A rough number is fine." },
   "Estimated Cost": { question: "What will the job cost?", hint: "Your best guess." },
   "Special Inspection Count": { question: "How many special inspections do the plans list?", hint: "Like concrete or steel checks. Not sure? Leave it at 0." },
   extras: { question: "Does the job include any of these?", hint: "Skip if none apply." },

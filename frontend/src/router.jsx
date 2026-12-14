@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 
-/* Four pages, so a few lines of history API instead of a routing library */
-export const PAGES = ["/", "/check", "/sign-in", "/projects"];
+/* A handful of pages, so a few lines of history API instead of a routing library */
+export const PAGES = ["/", "/check", "/sign-in", "/projects", "/reset-password", "/verify-email"];
 
 export function navigate(to) {
   window.history.pushState({}, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
-  if (!to.includes("#")) window.scrollTo(0, 0);
+  // A new page starts at the top at once (the page's smooth scrolling is for links within a page)
+  if (!to.includes("#")) window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 export function usePath() {
-  const [path, setPath] = useState(window.location.pathname);
+  const here = () => window.location.pathname.replace(/(.)\/$/, "$1");
+  const [path, setPath] = useState(here);
   useEffect(() => {
-    const onChange = () => setPath(window.location.pathname);
+    const onChange = () => setPath(here());
     window.addEventListener("popstate", onChange);
     return () => window.removeEventListener("popstate", onChange);
   }, []);

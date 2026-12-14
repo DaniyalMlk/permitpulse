@@ -15,12 +15,33 @@ on conflict (job_filing_number) do nothing;
 
 create table if not exists users (
     id bigint generated always as identity primary key,
-    provider text not null check (provider in ('google', 'github')),
+    provider text not null,
     provider_account_id text not null,
     display_name text not null,
     email text,
-    unique (provider, provider_account_id)
+    password_hash text,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now(),
+    email_verified_at timestamptz,
+    session_version integer not null default 1,
+    unique (provider, provider_account_id),
+    constraint users_provider_check check (provider in ('google', 'github', 'local')),
+    constraint users_local_password_check check (
+        provider <> 'local' or (password_hash is not null and email is not null)
+    )
 );
+
+create table if not exists email_verification_tokens (
+    id bigint generated always as identity primary key,
+    user_id bigint not null references users (id) on delete cascade,
+    token_hash text not null unique,
+    expires_at timestamptz not null,
+    used_at timestamptz,
+    created_at timestamptz not null default now()
+);
+
+create index if not exists email_verification_tokens_user_idx
+    on email_verification_tokens (user_id);
 
 create table if not exists preferences (
     user_id bigint primary key references users (id) on delete cascade,

@@ -5,8 +5,9 @@ import { Link } from "./router.jsx";
 
 /* What the model says for the example job (kitchen and bath renovation in Brooklyn, $60,000, plans checked
    by a city examiner, filed today). Shown at once; the live forecast replaces it when it loads. */
-const EXAMPLE = { days: 100, low_days: 18, high_days: 231 };
-const PLANNED_START = 60; // the example's start day, in days after filing
+const EXAMPLE = { days: 57, low_days: 18, high_days: 170 };
+// The example's start day, in days after filing: about halfway to the likely permit, so it opens on "Don't book yet"
+const plannedStart = (days) => Math.max(1, Math.round(days * 0.5));
 
 /* Where a day sits on the line. The range input's thumb travels from half a thumb in to half a thumb in. */
 const THUMB = 30;
@@ -17,7 +18,7 @@ const noYear = (iso) => shortDate(iso).replace(/, \d{4}$/, "");
 function Hero({ live }) {
   const example = live || EXAMPLE;
   const scale = Math.ceil((Math.max(example.high_days, example.days + 60) * 1.05) / 10) * 10;
-  const [start, setStart] = useState(PLANNED_START);
+  const [start, setStart] = useState(() => plannedStart(example.days));
   const touched = useRef(false);
   const heroRef = useRef(null);
   const floodRef = useRef(null);
@@ -36,6 +37,8 @@ function Hero({ live }) {
 
   // Once, a couple of seconds in: glide the start day past the likely approval, so the answer flips by itself
   useEffect(() => {
+    const from = plannedStart(example.days);
+    if (!touched.current) setStart(from);
     if (!motion) return undefined;
     let raf = 0;
     const to = Math.min(scale - 5, example.days + 35);
@@ -45,7 +48,7 @@ function Hero({ live }) {
         if (touched.current) return;
         const t = Math.min(1, (now - began) / 1700);
         const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        setStart(Math.round(PLANNED_START + (to - PLANNED_START) * eased));
+        setStart(Math.round(from + (to - from) * eased));
         if (t < 1) raf = requestAnimationFrame(step);
       };
       if (!touched.current) raf = requestAnimationFrame(step);
@@ -91,14 +94,14 @@ function Hero({ live }) {
   const layer = (layerTone, top) => (
     <div className="wrap">
       <h1>Will your permit be ready when work starts?</h1>
-      <p className="example-line">Example: kitchen and bath renovation in Brooklyn, filed today.</p>
+      <p className="example-line">Illustrative example: a kitchen and bath renovation in Brooklyn, filed today.</p>
 
       <p className="verdict" aria-live={top ? undefined : "polite"}><span key={layerTone}>{layerTone === "book" ? "Book the crew." : "Don't book yet."}</span></p>
       <p className="verdict-sub">
-        The permit likely comes {shortDate(approval)}.{" "}
+        The first permit likely comes {shortDate(approval)}.{" "}
         {book
           ? (gap === 0 ? "That's the day your crew starts." : <>Your crew starts {shortDate(startDate)} with <strong>{dayCount(gap)}</strong> to spare.</>)
-          : <>A crew booked for {shortDate(startDate)} would sit idle <strong>{dayCount(gap)}</strong>.</>}
+          : <>A crew booked for {shortDate(startDate)} would wait <strong>{dayCount(gap)}</strong> for it.</>}
       </p>
 
       <div className="wait-line">
@@ -160,7 +163,7 @@ function Route() {
   return (
     <ol className="route" ref={ref}>
       <li><strong>Tell us the job</strong>Your dates, then a few taps about the work.</li>
-      <li><strong>See the approval date</strong>Based on 533,354 past NYC filings.</li>
+      <li><strong>See the permit date</strong>Based on past NYC Department of Buildings filings.</li>
       <li><strong>Book or wait</strong>We tell you if your crew can start on time.</li>
     </ol>
   );
