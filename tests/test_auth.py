@@ -583,3 +583,33 @@ def test_saved_projects_keep_the_forecast_they_were_saved_with(client, database)
     assert saved["saved_days"] == saved["forecast"]["days"]
     listed = client.get("/api/projects").get_json()
     assert listed[0]["saved_days"] == saved["saved_days"]
+
+
+def test_email_delivery_falls_back_to_the_mock(monkeypatch):
+    from mailer import delivery_mode
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("EMAIL_DELIVERY", "dev-file")
+    assert delivery_mode() == "mock"  # the dev mailbox never runs in production
+    monkeypatch.setenv("EMAIL_DELIVERY", "off")
+    assert delivery_mode() is None
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    assert delivery_mode() == "smtp"
+
+
+def test_mock_signup_confirms_on_screen_and_reset_stays_off(flask_app, database, monkeypatch):
+    monkeypatch.setattr("auth.delivery_mode", lambda: "mock")
+    client = flask_app.test_client()
+    address = new_email()
+    created = client.post("/api/auth/signup", json={
+        "name": "Mock Mail", "email": address, "password": "password1", "confirm_password": "password1",
+    })
+    assert created.status_code == 201
+    link = created.get_json()["confirm_link"]
+    assert link.startswith("/verify-email#token=")
+    verified = client.post("/api/auth/verify-email", json={"token": link.split("token=", 1)[1]})
+    assert verified.status_code == 200
+    assert verified.get_json()["email"] == address
+    reset = flask_app.test_client().post("/api/auth/forgot-password", json={"email": address})
+    assert reset.status_code == 503
+    assert "token" not in reset.get_data(as_text=True)

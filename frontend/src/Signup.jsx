@@ -11,6 +11,7 @@ export function Signup({ onLogin }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [confirmLink, setConfirmLink] = useState("");
 
   async function onSubmit(event) {
     event.preventDefault();
@@ -49,6 +50,7 @@ export function Signup({ onLogin }) {
         setError(data.error || "Couldn't create that account.");
         return;
       }
+      setConfirmLink(typeof data.confirm_link === "string" && data.confirm_link.startsWith("/verify-email#") ? data.confirm_link : "");
       setSent(true);
     } catch {
       setError("Couldn't reach the server. Please try again.");
@@ -61,8 +63,17 @@ export function Signup({ onLogin }) {
     <AuthCard title="Create an account">
       {sent ? (
         <div className="auth-form">
-          <p className="sheet-note" role="status">Check your email for a link to confirm it. The link works for 24 hours.</p>
-          <button type="button" className="cta big" onClick={onLogin}>Log in</button>
+          {confirmLink ? (
+            <>
+              <p className="sheet-note" role="status">Email sending isn't connected in this version yet, so confirm your email here.</p>
+              <button type="button" className="cta big" onClick={() => window.location.assign(confirmLink)}>Confirm my email</button>
+            </>
+          ) : (
+            <>
+              <p className="sheet-note" role="status">Check your email for a link to confirm it. The link works for 24 hours.</p>
+              <button type="button" className="cta big" onClick={onLogin}>Log in</button>
+            </>
+          )}
         </div>
       ) : (
       <form className="auth-form" onSubmit={onSubmit} noValidate>

@@ -55,6 +55,11 @@ export function Login({ onSignup, onForgot, onSuccess }) {
         setError(data.error || "Couldn't send that email.");
         return;
       }
+      if (typeof data.confirm_link === "string" && data.confirm_link.startsWith("/verify-email#")) {
+        // Email sending isn't connected yet: confirm straight away
+        window.location.assign(data.confirm_link);
+        return;
+      }
       setNote(data.message || "If an unverified account exists for that email, we sent a verification link.");
     } catch {
       setError("Couldn't reach the server. Please try again.");

@@ -57,7 +57,7 @@ npm run dev
 
 Open the Vite address, http://127.0.0.1:5173. The page talks to Flask through `/api`, which Vite forwards to http://127.0.0.1:5000. The forecast works without a database. Accounts and saved projects need `DATABASE_URL`.
 
-New accounts stay logged out until the email is verified. For local verification and password-reset links, set `EMAIL_DELIVERY=dev-file`. The link is written to `dev_mailbox/` and is not emailed. Production needs the SMTP variables below instead. `APP_ENV` should stay unset for local HTTP.
+New accounts stay logged out until the email is verified. With no `SMTP_HOST` set, email runs as a mock (a skeleton for the demo): sign-up shows its confirm link on screen instead of emailing it, and password reset by email is off. Setting the SMTP variables below switches real email on. For local testing with real-looking links, set `EMAIL_DELIVERY=dev-file`: links are written to `dev_mailbox/`. `EMAIL_DELIVERY=off` turns sign-up off. `APP_ENV` should stay unset for local HTTP.
 
 `npm run build` writes `frontend/dist`. Flask serves that build at http://127.0.0.1:5000, which is what the Docker image does.
 

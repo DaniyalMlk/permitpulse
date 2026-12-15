@@ -1,4 +1,4 @@
-"""Password-reset email. SMTP settings come from the environment.
+"""Verification and password-reset email. SMTP settings come from the environment.
 
 Development can write the link to dev_mailbox/ when EMAIL_DELIVERY=dev-file.
 That folder is gitignored. It is refused when APP_ENV=production or Railway is set.
@@ -21,14 +21,22 @@ def is_production():
 
 
 def delivery_mode():
-    """smtp, dev-file, or None when a reset email cannot be delivered."""
+    """smtp, dev-file, mock, or None when email is switched off.
+
+    smtp: SMTP_HOST is set, so real email goes out.
+    dev-file: local development only, the link is written to dev_mailbox/.
+    mock: no email provider yet. A skeleton for the class demo (Prof. Haaf: a mock version is fine):
+    sign-up shows its confirm link on screen instead of emailing it, and password reset by email is off.
+    EMAIL_DELIVERY=off switches sign-up off instead.
+    """
     if os.environ.get("SMTP_HOST", "").strip():
         return "smtp"
-    if is_production():
+    setting = os.environ.get("EMAIL_DELIVERY", "").strip()
+    if setting == "off":
         return None
-    if os.environ.get("EMAIL_DELIVERY", "").strip() == "dev-file":
+    if setting == "dev-file" and not is_production():
         return "dev-file"
-    return None
+    return "mock"
 
 
 def send_reset_email(to_email, link):
