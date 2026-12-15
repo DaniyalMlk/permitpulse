@@ -1,4 +1,5 @@
--- Sample of NYC DOB NOW job filings. The app runs this before reading the table; it is safe to run again.
+-- NYC DOB NOW job filings: the data behind the model. The app runs this file on every connection; it is safe to run again.
+-- A 3-row sample ships with it; the model repo's load_filings.py loads all the cleaned filings.
 create table if not exists filings (
     job_filing_number text primary key,
     filing_date date not null,
@@ -12,6 +13,17 @@ insert into filings values
     ('X01098027-S5', '2025-01-31', '2025-07-17', 'New Building', 167),
     ('X01272095-I1', '2025-08-22', '2025-10-21', 'Full Demolition', 60)
 on conflict (job_filing_number) do nothing;
+
+alter table filings add column if not exists filing_review_type text;
+alter table filings add column if not exists owner_type text;
+alter table filings add column if not exists building_code text;
+alter table filings add column if not exists community_board text;
+alter table filings add column if not exists floor_area numeric;
+alter table filings add column if not exists special_inspections integer;
+alter table filings add column if not exists energy_code boolean;
+alter table filings add column if not exists curb_cut boolean;
+alter table filings add column if not exists sprinkler boolean;
+alter table filings add column if not exists sidewalk_shed boolean;
 
 create table if not exists users (
     id bigint generated always as identity primary key,

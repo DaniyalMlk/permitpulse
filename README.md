@@ -17,7 +17,7 @@ All modeling code (data, fitting, evaluation) lives in the model repo, [permitpu
 | `model_v2/` | The fitted v2 files, copied from the model repo (`train_v2.py`): four LightGBM models, the job-description model, the input list, and `scores.json` |
 | `frontend/` | The React page (Vite). `npm run build` writes `frontend/dist`, which Flask serves |
 | `static/` | The Archivo font (SIL Open Font License). The React app copies it into `frontend/public/static` |
-| `db/schema.sql` | The `filings` table and its sample rows, plus `users`, `preferences` and `projects` for saved work. The app runs it before reading the tables |
+| `db/schema.sql` | The `filings` table (3 sample rows here; the model repo's `load_filings.py` loads all the cleaned filings), plus `users`, `preferences` and `projects` for saved work. The app runs it before reading the tables |
 | `db/migrations/001_email_password_auth.sql` | Adds password hashes, session versions, and reset tokens to an existing database. The app runs it when those columns are missing |
 | `db/migrations/002_email_verification.sql` | Adds email verification to an existing database. The app runs it when that column or its token table is missing |
 | `docs/` | Product notes, such as the saved-projects spec |
