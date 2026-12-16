@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiFetch, readBody } from "./api.js";
-import { Sheet } from "./Account.jsx";
+import { AuthCard } from "./Account.jsx";
 
 const submitted = new Set();
 
-export function VerifyEmail({ token, onClose, onSuccess }) {
+export function VerifyEmail({ token, onLogin, onSuccess }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(Boolean(token));
 
@@ -43,12 +43,12 @@ export function VerifyEmail({ token, onClose, onSuccess }) {
   }, [token]);
 
   return (
-    <Sheet title="Verify email" onClose={onClose} compact>
+    <AuthCard title="Confirming your email">
       <div className="auth-form">
         {pending ? <p className="sheet-note">Verifying your email…</p> : null}
         <p className="error" role="alert">{error}</p>
-        {error ? <button type="button" className="cta big" onClick={onClose}>Close</button> : null}
+        {error ? <button type="button" className="cta big" onClick={onLogin}>Go to log in</button> : null}
       </div>
-    </Sheet>
+    </AuthCard>
   );
 }

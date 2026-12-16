@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { apiFetch, readBody, setCsrfToken } from "./api.js";
-import { Sheet } from "./Account.jsx";
+import { AuthCard } from "./Account.jsx";
 import { passwordProblem } from "./validators.js";
 
-export function ResetPassword({ token, onClose, onLogin, onSessionCleared }) {
+export function ResetPassword({ token, onLogin, onSessionCleared }) {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
@@ -50,11 +50,11 @@ export function ResetPassword({ token, onClose, onLogin, onSessionCleared }) {
   }
 
   return (
-    <Sheet title="Reset password" onClose={onClose} compact>
+    <AuthCard title="Choose a new password">
       {done ? (
         <div className="auth-form">
           <p className="sheet-note" role="status">Your password has been reset. You can log in now.</p>
-          <button className="cta big" type="button" onClick={onLogin}>Log In</button>
+          <button className="cta big" type="button" onClick={onLogin}>Log in</button>
         </div>
       ) : (
         <form className="auth-form" onSubmit={onSubmit} noValidate>
@@ -88,6 +88,6 @@ export function ResetPassword({ token, onClose, onLogin, onSessionCleared }) {
           <button className="cta big" type="submit" disabled={pending || !token}>{pending ? "Resetting…" : "Reset password"}</button>
         </form>
       )}
-    </Sheet>
+    </AuthCard>
   );
 }

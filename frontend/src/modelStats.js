@@ -10,6 +10,10 @@ function r2(value) {
   return Number(value).toFixed(3);
 }
 
+function money(value) {
+  return `$${Math.round(Number(value)).toLocaleString("en-US")}`;
+}
+
 function thousands(value) {
   return Math.round(Number(value)).toLocaleString("en-US");
 }

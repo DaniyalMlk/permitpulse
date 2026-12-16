@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { apiFetch, readBody } from "./api.js";
-import { Sheet } from "./Account.jsx";
+import { AuthCard } from "./Account.jsx";
 import { passwordProblem, validEmail } from "./validators.js";
 
-export function Signup({ onClose, onLogin }) {
+export function Signup({ onLogin }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -11,11 +11,12 @@ export function Signup({ onClose, onLogin }) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [confirmLink, setConfirmLink] = useState("");
 
   async function onSubmit(event) {
     event.preventDefault();
     if (!name.trim()) {
-      setError("Display name is required.");
+      setError("Enter your name.");
       return;
     }
     if (!validEmail(email)) {
@@ -49,6 +50,7 @@ export function Signup({ onClose, onLogin }) {
         setError(data.error || "Couldn't create that account.");
         return;
       }
+      setConfirmLink(typeof data.confirm_link === "string" && data.confirm_link.startsWith("/verify-email#") ? data.confirm_link : "");
       setSent(true);
     } catch {
       setError("Couldn't reach the server. Please try again.");
@@ -58,17 +60,26 @@ export function Signup({ onClose, onLogin }) {
   }
 
   return (
-    <Sheet title="Create an account" onClose={onClose} compact>
+    <AuthCard title="Create an account">
       {sent ? (
         <div className="auth-form">
-          <p className="sheet-note">Check your email for a verification link. It expires in 24 hours.</p>
-          <button type="button" className="cta big" onClick={onLogin}>Log In</button>
+          {confirmLink ? (
+            <>
+              <p className="sheet-note" role="status">Email sending isn't connected in this version yet, so confirm your email here.</p>
+              <button type="button" className="cta big" onClick={() => window.location.assign(confirmLink)}>Confirm my email</button>
+            </>
+          ) : (
+            <>
+              <p className="sheet-note" role="status">Check your email for a link to confirm it. The link works for 24 hours.</p>
+              <button type="button" className="cta big" onClick={onLogin}>Log in</button>
+            </>
+          )}
         </div>
       ) : (
       <form className="auth-form" onSubmit={onSubmit} noValidate>
-        <p className="sheet-note">Save forecasts and come back to them later.</p>
+        <p className="sheet-note">Save your jobs and come back to them later. We keep only your name and email.</p>
         <label className="q" htmlFor="signup-name">
-          <span className="q-label">Display name</span>
+          <span className="q-label">Your name</span>
           <input
             id="signup-name"
             className="control"
@@ -118,13 +129,13 @@ export function Signup({ onClose, onLogin }) {
           />
         </label>
         <p className="error" role="alert">{error}</p>
-        <button className="cta big" type="submit" disabled={pending}>{pending ? "Creating account…" : "Sign Up"}</button>
+        <button className="cta big" type="submit" disabled={pending}>{pending ? "Creating account…" : "Create account"}</button>
         <p className="auth-switch">
           Already have an account?{" "}
-          <button type="button" className="text-button" onClick={onLogin}>Log In</button>
+          <button type="button" className="text-button" onClick={onLogin}>Log in</button>
         </p>
       </form>
       )}
-    </Sheet>
+    </AuthCard>
   );
 }

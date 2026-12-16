@@ -1,6 +1,6 @@
 """PermitPulse app: a Flask API and a React page.
 
-The page shows a sample from the database, and forecasts a permit's approval date with the fitted
+The page forecasts a permit's approval date with the fitted
 v2 LightGBM models in model_v2/ (fitted in the permitpulse-model repo, applied in permit_model.py).
 Signed-in users can save projects and default answers. The forecast works without an account.
 
@@ -43,7 +43,8 @@ load_env()
 DATABASE_URL = os.environ.get("DATABASE_URL")
 
 app = Flask(__name__)
-app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+# Railway sits behind one proxy, so read the visitor's address from it (sign-in limits count per visitor)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 configure_session(app)
 
 
@@ -102,20 +103,32 @@ def connect():
 init_auth(app, connect)
 
 
+PROJECT_COLUMNS = "id, name, filing_date, start_date, inputs, saved_days"
+
+
 def project_json(row):
     inputs = row[4]
     if isinstance(inputs, str):
         inputs = json.loads(inputs)
+    try:
+        today = permit_model.forecast(inputs, row[2], row[3])
+    except (ValueError, TypeError, OverflowError):
+        today = None
     return {
         "id": row[0],
         "name": row[1],
         "filing_date": row[2].isoformat(),
         "start_date": row[3].isoformat(),
         "inputs": inputs,
+        "saved_days": row[5],
+        "forecast": today,
     }
 
 
 @app.get("/")
+@app.get("/check")
+@app.get("/sign-in")
+@app.get("/projects")
 def page():
     built = DIST / "index.html"
     if built.is_file():
@@ -145,20 +158,6 @@ def font_file(name):
     built = DIST / "static" / name
     folder = DIST / "static" if built.is_file() else HERE / "static"
     return send_from_directory(folder, name)
-
-
-@app.get("/api/sample")
-def sample():
-    if not DATABASE_URL:
-        return jsonify([])
-    try:
-        with connect() as conn:
-            rows = conn.execute(
-                "select job_filing_number, job_type, days_to_permit from filings order by filing_date limit 3"
-            ).fetchall()
-    except (psycopg.Error, RuntimeError, OSError):
-        return jsonify([])
-    return jsonify([{"job_filing_number": r[0], "job_type": r[1], "days_to_permit": r[2]} for r in rows])
 
 
 @app.get("/api/model")
@@ -230,7 +229,7 @@ def list_projects():
         with connect() as conn:
             rows = conn.execute(
                 """
-                select id, name, filing_date, start_date, inputs
+                select id, name, filing_date, start_date, inputs, saved_days
                 from projects where user_id = %s order by updated_at desc, id desc
                 """,
                 (user_id,),
@@ -250,7 +249,8 @@ def read_project_body():
     filing_date = date.fromisoformat(body.get("filing_date") or "")
     start_date = date.fromisoformat(body.get("start_date") or "")
     inputs = clean_inputs(body.get("inputs") or {})
-    return name, filing_date, start_date, inputs
+    days = permit_model.forecast(inputs, filing_date, start_date)["days"]
+    return name, filing_date, start_date, inputs, days
 
 
 @app.post("/api/projects")
@@ -259,18 +259,18 @@ def create_project():
     if denied:
         return denied
     try:
-        name, filing_date, start_date, inputs = read_project_body()
-    except (ValueError, TypeError) as error:
+        name, filing_date, start_date, inputs, days = read_project_body()
+    except (ValueError, TypeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
     try:
         with connect() as conn:
             row = conn.execute(
-                """
-                insert into projects (user_id, name, filing_date, start_date, inputs)
-                values (%s, %s, %s, %s, %s)
-                returning id, name, filing_date, start_date, inputs
+                f"""
+                insert into projects (user_id, name, filing_date, start_date, inputs, saved_days)
+                values (%s, %s, %s, %s, %s, %s)
+                returning {PROJECT_COLUMNS}
                 """,
-                (user_id, name, filing_date, start_date, Json(inputs)),
+                (user_id, name, filing_date, start_date, Json(inputs), days),
             ).fetchone()
     except psycopg.errors.UniqueViolation:
         return jsonify({"error": "You already have a project with that name."}), 400
@@ -285,19 +285,19 @@ def update_project(project_id):
     if denied:
         return denied
     try:
-        name, filing_date, start_date, inputs = read_project_body()
-    except (ValueError, TypeError) as error:
+        name, filing_date, start_date, inputs, days = read_project_body()
+    except (ValueError, TypeError, OverflowError) as error:
         return jsonify({"error": error_message(error)}), 400
     try:
         with connect() as conn:
             row = conn.execute(
-                """
+                f"""
                 update projects
-                set name = %s, filing_date = %s, start_date = %s, inputs = %s, updated_at = now()
+                set name = %s, filing_date = %s, start_date = %s, inputs = %s, saved_days = %s, updated_at = now()
                 where id = %s and user_id = %s
-                returning id, name, filing_date, start_date, inputs
+                returning {PROJECT_COLUMNS}
                 """,
-                (name, filing_date, start_date, Json(inputs), project_id, user_id),
+                (name, filing_date, start_date, Json(inputs), days, project_id, user_id),
             ).fetchone()
     except psycopg.errors.UniqueViolation:
         return jsonify({"error": "You already have a project with that name."}), 400

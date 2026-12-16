@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { apiFetch, readBody } from "./api.js";
-import { Sheet } from "./Account.jsx";
+import { AuthCard } from "./Account.jsx";
 import { validEmail } from "./validators.js";
 
-export function Login({ onClose, onSignup, onForgot, onSuccess }) {
+export function Login({ onSignup, onForgot, onSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -55,6 +55,11 @@ export function Login({ onClose, onSignup, onForgot, onSuccess }) {
         setError(data.error || "Couldn't send that email.");
         return;
       }
+      if (typeof data.confirm_link === "string" && data.confirm_link.startsWith("/verify-email#")) {
+        // Email sending isn't connected yet: confirm straight away
+        window.location.assign(data.confirm_link);
+        return;
+      }
       setNote(data.message || "If an unverified account exists for that email, we sent a verification link.");
     } catch {
       setError("Couldn't reach the server. Please try again.");
@@ -64,8 +69,9 @@ export function Login({ onClose, onSignup, onForgot, onSuccess }) {
   }
 
   return (
-    <Sheet title="Log in" onClose={onClose} compact>
+    <AuthCard title="Log in to save your jobs">
       <form className="auth-form" onSubmit={onSubmit} noValidate>
+        <p className="sheet-note">Come back to your jobs anytime and see if a forecast changes.</p>
         <label className="q" htmlFor="login-email">
           <span className="q-label">Email</span>
           <input
@@ -96,12 +102,12 @@ export function Login({ onClose, onSignup, onForgot, onSuccess }) {
         ) : null}
         {note ? <p className="sheet-note" role="status">{note}</p> : null}
         <p className="error" role="alert">{error}</p>
-        <button className="cta big" type="submit" disabled={pending}>{pending ? "Logging in…" : "Log In"}</button>
+        <button className="cta big" type="submit" disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
         <p className="auth-switch">
-          Don't have an account?{" "}
-          <button type="button" className="text-button" onClick={onSignup}>Sign Up</button>
+          New here?{" "}
+          <button type="button" className="text-button" onClick={onSignup}>Create an account</button>
         </p>
       </form>
-    </Sheet>
+    </AuthCard>
   );
 }

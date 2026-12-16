@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { motion } from "./copy.js";
-import { isoFromDate, longDate, shortDate, toDate } from "./dates.js";
-import { DISCLAIMER, calendarGap, gapLine, rangeIsValid, rangeText, riskCopy } from "./forecastCopy.js";
+import { dayCount, isoFromDate, longDate, shortDate, toDate } from "./dates.js";
+import { ABOUT_DAYS, ABOUT_RANGE, FINE_PRINT, calendarGap, rangeIsValid, rangeText, readyLine, verdictCopy } from "./forecastCopy.js";
 
 const ICONS = {
   book: (
@@ -22,7 +22,19 @@ const addDays = (iso, days) => {
   return d;
 };
 
-export function ForecastView({ filing, start, result, demo }) {
+/* A small (i) next to a number. Tapping it opens one sentence about what the number means. */
+function Info({ label, text }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className="info" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>i</button>
+      <span className="info-text" id={id} hidden={!open}>{text}</span>
+    </>
+  );
+}
+
+export function ForecastView({ filing, start, result }) {
   const daysRef = useRef(null);
   const fillRef = useRef(null);
   const pinRef = useRef(null);
@@ -34,17 +46,18 @@ export function ForecastView({ filing, start, result, demo }) {
   const runId = useRef(0);
   const first = useRef(true);
 
+  const valid = rangeIsValid(result.low_days, result.days, result.high_days);
   const t0 = toDate(filing);
   const tApprove = toDate(result.approval_date);
   const tStart = toDate(start);
-  const span = (Math.max(tApprove, tStart, t0.getTime() + 864e5) - t0) * 1.04;
-  const pct = (d) => Math.max(0, Math.min(100, ((d - t0) / span) * 100));
-  const gap = calendarGap(result.approval_date, start);
-  const validRange = rangeIsValid(result.low_days, result.days, result.high_days);
   const tLow = addDays(filing, result.low_days);
   const tHigh = addDays(filing, result.high_days);
-  const highGap = validRange ? calendarGap(isoFromDate(tHigh), start) : 0;
-  const risk = riskCopy(gap, validRange, highGap);
+  // The bar is long enough to show the whole likely range, the permit date and the start day
+  const span = (Math.max(tApprove, tStart, valid ? tHigh : 0, t0.getTime() + 864e5) - t0) * 1.04;
+  const pct = (d) => Math.max(0, Math.min(100, ((d - t0) / span) * 100));
+  const gap = calendarGap(result.approval_date, start);
+  const said = verdictCopy(result.approval_date, start);
+  const ready = readyLine(Math.round((tStart - t0) / 864e5), result.low_days, result.days, result.high_days);
 
   useEffect(() => {
     const node = daysRef.current;
@@ -66,17 +79,19 @@ export function ForecastView({ filing, start, result, demo }) {
     };
     requestAnimationFrame(frame);
 
+    // Each layer spans the whole bar and is clipped (or shifted) into place, so nothing animates layout
+    const clip = (from, to, round) => `inset(0 ${100 - to}% 0 ${from}% round ${round})`;
     const fill = fillRef.current;
     if (first.current) {
-      fill.style.width = "0";
+      fill.style.clipPath = clip(0, 0, "999px");
       void fill.offsetWidth;
     }
-    pinRef.current.style.left = pct(tStart) + "%";
-    gapRef.current.style.left = pct(Math.min(tStart, tApprove)) + "%";
-    gapRef.current.style.width = (gap > 0 ? pct(tApprove) - pct(tStart) : 0) + "%";
-    fill.style.width = pct(tApprove) + "%";
-    bandRef.current.style.left = validRange ? pct(tLow) + "%" : "0";
-    bandRef.current.style.width = validRange ? Math.max(0, pct(tHigh) - pct(tLow)) + "%" : "0";
+    // The striped part is the wait after work was meant to start; it sits on top of the green wait
+    const gapFrom = pct(Math.min(tStart, tApprove));
+    pinRef.current.style.translate = pct(tStart) + "% 0";
+    gapRef.current.style.clipPath = clip(gapFrom, gap > 0 ? pct(tApprove) : gapFrom, "0 999px 999px 0");
+    fill.style.clipPath = clip(0, pct(tApprove), "999px");
+    bandRef.current.style.clipPath = valid ? clip(pct(tLow), Math.max(pct(tLow), pct(tHigh)), "999px") : clip(0, 0, "999px");
     boxRef.current.classList.add("shown");
     if (!first.current && motion) {
       decisionRef.current.animate(
@@ -88,11 +103,18 @@ export function ForecastView({ filing, start, result, demo }) {
   }, [result, filing, start]);
 
   return (
-    <div className="fc" ref={boxRef} id={demo ? "demo_fc" : "fc"}>
-      <p className="kicker">Estimated calendar days to first permit</p>
-      <p className="days" ref={daysRef}>{demo ? <>0<small>days</small></> : null}</p>
-      <p className="approval">Median estimate: <strong>{longDate(result.approval_date)}</strong></p>
-      <p className="range">{rangeText(result.low_days, result.days, result.high_days)}</p>
+    <div className="fc" ref={boxRef} id="fc">
+      <p className="kicker">First permit likely in <Info label="What this number means" text={ABOUT_DAYS} /></p>
+      <p className="days" ref={daysRef} />
+      <p className="approval">around <strong>{longDate(result.approval_date)}</strong></p>
+      {valid ? <p className="range">{rangeText(result.low_days, result.days, result.high_days)} <Info label="What the likely range means" text={ABOUT_RANGE} /></p> : null}
+      <div className={"decision " + said.tone} ref={decisionRef}>
+        <span className="icon">{ICONS[said.tone]}</span>
+        <div>
+          {said.title}
+          <span>{said.detail}{ready ? ` ${ready}` : ""}</span>
+        </div>
+      </div>
       <div className="timeline">
         <div className="track" />
         <div className="band" ref={bandRef} />
@@ -102,20 +124,13 @@ export function ForecastView({ filing, start, result, demo }) {
       </div>
       <p className="filed">Filed {shortDate(filing)}</p>
       <ul className="key">
-        <li><i className="sw-fill" />Waiting for the first permit</li>
-        {validRange ? <li><i className="sw-band" />Estimated range<b>{shortDate(isoFromDate(tLow))} to {shortDate(isoFromDate(tHigh))}</b></li> : null}
-        <li><i className="sw-pin" />Planned start<b>{shortDate(start)}</b></li>
-        <li><i className="sw-gap" />{gapLine(gap)}</li>
+        <li><i className="sw-fill" />Waiting for the permit<b>{shortDate(result.approval_date)}</b></li>
+        {valid ? <li><i className="sw-band" />Likely range<b>{shortDate(isoFromDate(tLow))} to {shortDate(isoFromDate(tHigh))}</b></li> : null}
+        <li><i className="sw-pin" />Work starts<b>{shortDate(start)}</b></li>
+        {gap > 0 ? <li><i className="sw-gap" />A booked crew would wait<b>{dayCount(gap)}</b></li> : null}
       </ul>
-      <div className={"decision " + (gap > 0 ? "wait" : "book")} ref={decisionRef}>
-        <span className="icon">{gap > 0 ? ICONS.wait : ICONS.book}</span>
-        <div>
-          {risk.title}
-          <span>{risk.detail}</span>
-        </div>
-      </div>
-      {demo ? null : <p className="live">Change any answer and this updates.</p>}
-      <p className="fine">{DISCLAIMER}</p>
+      <p className="live">Change any answer and this updates.</p>
+      <p className="fine">{FINE_PRINT}</p>
     </div>
   );
 }

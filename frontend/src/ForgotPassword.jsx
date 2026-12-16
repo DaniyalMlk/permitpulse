@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { apiFetch, readBody } from "./api.js";
-import { Sheet } from "./Account.jsx";
+import { AuthCard } from "./Account.jsx";
 import { validEmail } from "./validators.js";
 
-export function ForgotPassword({ onClose, onLogin }) {
+export function ForgotPassword({ onLogin }) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -39,7 +39,7 @@ export function ForgotPassword({ onClose, onLogin }) {
   }
 
   return (
-    <Sheet title="Forgot password" onClose={onClose} compact>
+    <AuthCard title="Forgot your password?">
       <form className="auth-form" onSubmit={onSubmit} noValidate>
         <p className="sheet-note">Enter the email on your account. If it matches, we'll send a link to choose a new password.</p>
         <label className="q" htmlFor="forgot-email">
@@ -59,6 +59,6 @@ export function ForgotPassword({ onClose, onLogin }) {
         <button className="cta big" type="submit" disabled={pending}>{pending ? "Sending…" : "Send reset link"}</button>
         <button type="button" className="text-button" onClick={onLogin}>Back to log in</button>
       </form>
-    </Sheet>
+    </AuthCard>
   );
 }

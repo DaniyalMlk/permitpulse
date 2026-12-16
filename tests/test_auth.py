@@ -537,3 +537,79 @@ def test_oauth_rows_survive_the_migration(database):
         ).fetchone()
     assert row == ("google", None, email)
     assert index and "UNIQUE" in index[0].upper()
+
+
+def test_site_pages_serve_the_app(client):
+    home = client.get("/")
+    for path in ("/check", "/sign-in", "/projects"):
+        page = client.get(path)
+        assert page.status_code == home.status_code
+        assert page.data == home.data
+
+
+def test_rate_limits_count_each_visitor_behind_the_proxy(client):
+    # Railway forwards every request, so the limit must use the visitor's address, not the proxy's
+    attempt = {"email": "not-an-email", "password": "password1"}
+    for _ in range(10):
+        client.post("/api/auth/login", json=attempt, headers={"X-Forwarded-For": "203.0.113.7"})
+    blocked = client.post("/api/auth/login", json=attempt, headers={"X-Forwarded-For": "203.0.113.7"})
+    assert blocked.status_code == 429
+    someone_else = client.post("/api/auth/login", json=attempt, headers={"X-Forwarded-For": "198.51.100.4"})
+    assert someone_else.status_code == 401
+
+
+def test_an_earlier_unverified_signup_cannot_keep_its_password(flask_app, database):
+    address = new_email()
+    stranger = flask_app.test_client()
+    first = stranger.post("/api/auth/signup", json={
+        "name": "Not The Owner", "email": address, "password": "stranger1", "confirm_password": "stranger1",
+    })
+    assert first.status_code == 201
+    owner = flask_app.test_client()
+    verified, _ = signup(owner, email=address, name="Real Owner", password="owner-pass1")
+    assert verified.status_code == 200
+    assert verified.get_json()["name"] == "Real Owner"
+    assert stranger.post("/api/auth/login", json={"email": address, "password": "stranger1"}).status_code == 401
+    again = flask_app.test_client().post("/api/auth/login", json={"email": address, "password": "owner-pass1"})
+    assert again.status_code == 200
+
+
+def test_saved_projects_keep_the_forecast_they_were_saved_with(client, database):
+    verified, _ = signup(client)
+    body = verified.get_json()
+    created = client.post("/api/projects", json=project_body("Kitchen"), headers=csrf_header(body))
+    assert created.status_code == 201
+    saved = created.get_json()
+    assert saved["saved_days"] == saved["forecast"]["days"]
+    listed = client.get("/api/projects").get_json()
+    assert listed[0]["saved_days"] == saved["saved_days"]
+
+
+def test_email_delivery_falls_back_to_the_mock(monkeypatch):
+    from mailer import delivery_mode
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("EMAIL_DELIVERY", "dev-file")
+    assert delivery_mode() == "mock"  # the dev mailbox never runs in production
+    monkeypatch.setenv("EMAIL_DELIVERY", "off")
+    assert delivery_mode() is None
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    assert delivery_mode() == "smtp"
+
+
+def test_mock_signup_confirms_on_screen_and_reset_stays_off(flask_app, database, monkeypatch):
+    monkeypatch.setattr("auth.delivery_mode", lambda: "mock")
+    client = flask_app.test_client()
+    address = new_email()
+    created = client.post("/api/auth/signup", json={
+        "name": "Mock Mail", "email": address, "password": "password1", "confirm_password": "password1",
+    })
+    assert created.status_code == 201
+    link = created.get_json()["confirm_link"]
+    assert link.startswith("/verify-email#token=")
+    verified = client.post("/api/auth/verify-email", json={"token": link.split("token=", 1)[1]})
+    assert verified.status_code == 200
+    assert verified.get_json()["email"] == address
+    reset = flask_app.test_client().post("/api/auth/forgot-password", json={"email": address})
+    assert reset.status_code == 503
+    assert "token" not in reset.get_data(as_text=True)

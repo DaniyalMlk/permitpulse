@@ -347,4 +347,5 @@ def forecast(inputs, filing_date, start_date):
         "low_days": low_days,
         "high_days": high_days,
         "gap_days": (approval_date - start_date).days,
+        "conflicts": description_conflicts(answers),
     }

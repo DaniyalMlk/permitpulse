@@ -45,13 +45,24 @@ def test_live_forecast_dates_and_gap():
 
 
 def test_frontend_copy_does_not_repeat_unsupported_claims():
+    # The page says "Book the crew" or "Don't book yet" from the median date (a team decision, Dec 14).
+    # It still states no probability, no coverage figure it can't back, no crew cost, and no feature contributions.
     text = "\n".join(path.read_text(encoding="utf-8") for path in Path("frontend/src").glob("*.jsx"))
     text += "\n" + Path("frontend/src/forecastCopy.js").read_text(encoding="utf-8")
     assert "Illustrative example" in text
     assert "8 in 10" not in text
     assert "sit idle" not in text
-    assert "Don't book your crew" not in text
     assert "% chance" not in text
     assert "similar filings took" not in text
     assert "What shifts" not in text
     assert "drivers" not in text
+
+
+def test_a_contradicting_description_is_pointed_out():
+    answers = default_inputs()
+    answers["Job Type"] = "New Building"
+    answers["Job Description"] = "Interior renovation of an apartment"
+    body = forecast(answers, date(2026, 12, 11), date(2027, 2, 9))
+    assert body["conflicts"]
+    assert "renovation" in body["conflicts"][0]
+    assert forecast(default_inputs(), date(2026, 12, 11), date(2027, 2, 9))["conflicts"] == []

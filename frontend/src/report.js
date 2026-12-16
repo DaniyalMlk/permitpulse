@@ -1,6 +1,6 @@
 import { PLAIN, optionText } from "./copy.js";
-import { dayCount, isoFromDate, longDate, shortDate, toDate } from "./dates.js";
-import { calendarGap, gapLine, rangeIsValid, rangeText, riskCopy } from "./forecastCopy.js";
+import { dayCount, longDate, shortDate } from "./dates.js";
+import { FINE_PRINT, calendarGap, rangeText, readyLine, verdictCopy } from "./forecastCopy.js";
 import { scoreCopy } from "./modelStats.js";
 
 const PAGE_W = 612;
@@ -128,7 +128,7 @@ function buildPdf(report) {
   }
 
   ensure(86);
-  drawText(commands, "Median estimate", MARGIN, y, 11, false, MUTED);
+  drawText(commands, "First permit likely in", MARGIN, y, 11, false, MUTED);
   y -= 40;
   drawText(commands, report.days, MARGIN, y, 32, true, FENCE);
   commands.push(`${rgb(CAUTION)} rg`, `${MARGIN} ${(y - 8).toFixed(2)} 42 3 re f`);
@@ -270,34 +270,26 @@ function questionTitle(name) {
   return name;
 }
 
-function plusIso(iso, days) {
-  const date = toDate(iso);
-  date.setDate(date.getDate() + days);
-  return isoFromDate(date);
-}
-
 export function buildReport({ filing, start, inputs, result, projectName, modelInputs, scores }) {
-  const gap = calendarGap(result.approval_date, start);
-  const valid = rangeIsValid(result.low_days, result.days, result.high_days);
-  const highGap = valid ? calendarGap(plusIso(filing, result.high_days), start) : 0;
-  const risk = riskCopy(gap, valid, highGap);
+  const said = verdictCopy(result.approval_date, start);
+  const range = rangeText(result.low_days, result.days, result.high_days);
   return {
-    tone: gap > 0 ? "wait" : "book",
+    tone: said.tone,
     project: projectName ? `Project: ${projectName}` : "This report uses the answers currently in the calculator.",
     dates: `Filed ${shortDate(filing)}. Planned start ${shortDate(start)}.`,
     days: dayCount(result.days),
     when: longDate(result.approval_date),
-    range: rangeText(result.low_days, result.days, result.high_days),
-    gap: gapLine(gap),
-    decision: risk.title,
-    detail: risk.detail,
+    range: range ? `${range} from filing to the first permit.` : "The model gave no clear range for this job.",
+    gap: readyLine(calendarGap(start, filing), result.low_days, result.days, result.high_days),
+    decision: said.title,
+    detail: said.detail,
     answers: modelInputs.filter((input) => input.type !== "text" || String(inputs[input.name] || "").trim()).map((input) => ({
       title: questionTitle(input.name),
       value: answerLine(input.name, inputs[input.name]),
       explain: EXPLAIN[input.name] || "",
     })),
     score: scoreCopy(scores),
-    disclaimer: "This is an estimate, not a promise. PermitPulse is a student project and is not affiliated with the NYC Department of Buildings.",
+    disclaimer: `${FINE_PRINT} PermitPulse is a student project and is not affiliated with the NYC Department of Buildings.`,
   };
 }
 
@@ -309,7 +301,7 @@ export function reportText(report) {
     report.project,
     report.dates,
     "",
-    `Median estimate: ${report.days}, ${report.when}.`,
+    `First permit likely in ${report.days}, around ${report.when}.`,
     report.range,
     report.gap,
     report.decision,
@@ -363,7 +355,7 @@ function documentXml(report) {
     ].join("")),
     paragraph(run(report.project, { size: 20, color: "5B655D" }), { before: 200, after: 40 }),
     paragraph(run(report.dates, { size: 20, color: "5B655D" }), { before: 0, after: 160 }),
-    paragraph(run("Median estimate", { size: 20, color: "5B655D" }), { before: 80, after: 0 }),
+    paragraph(run("First permit likely in", { size: 20, color: "5B655D" }), { before: 80, after: 0 }),
     paragraph(run(report.days, { bold: true, size: 56, color: "1D3A2A" }), { before: 0, after: 0 }),
     paragraph(run(report.when, { size: 24, color: "121612" }), { before: 40, after: 160 }),
     shadedTable(book ? "1D3A2A" : "F4C430", [

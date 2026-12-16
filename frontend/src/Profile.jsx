@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, readBody, setCsrfToken } from "./api.js";
-import { Sheet } from "./Account.jsx";
 import { passwordProblem } from "./validators.js";
 
 function joined(iso) {
@@ -20,7 +19,8 @@ function Avatar() {
   );
 }
 
-export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSignOut, onUnauthorized }) {
+/* Your account, at the bottom of My projects: name, email, password, log out */
+export function Profile({ user, onUser, onSignOut, onUnauthorized }) {
   const [profile, setProfile] = useState(null);
   const [mode, setMode] = useState("view");
   const [name, setName] = useState(user?.name || "");
@@ -57,7 +57,7 @@ export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSi
   async function saveName(event) {
     event.preventDefault();
     if (!name.trim()) {
-      setError("Display name is required.");
+      setError("Enter your name.");
       return;
     }
     setError("");
@@ -144,7 +144,8 @@ export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSi
   const created = joined(shown?.created_at);
 
   return (
-    <Sheet title={mode === "edit" ? "Edit profile" : mode === "password" ? "Change password" : "My Profile"} onClose={onClose} compact>
+    <section className="card account-card" aria-labelledby="account-title">
+      <h2 id="account-title" className="account-title">Your account</h2>
       <div className="profile-card">
         <Avatar />
         <div>
@@ -157,7 +158,7 @@ export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSi
       {mode === "edit" ? (
         <form className="auth-form" onSubmit={saveName}>
           <label className="q" htmlFor="profile-name">
-            <span className="q-label">Display name</span>
+            <span className="q-label">Your name</span>
             <input id="profile-name" className="control" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required />
           </label>
           <p className="sheet-note">Email stays {shown?.email || "unchanged"} for now.</p>
@@ -191,17 +192,15 @@ export function Profile({ user, onClose, onUser, onProjects, onPreferences, onSi
       ) : null}
 
       {mode === "view" ? (
-        <div className="account-menu">
-          <button type="button" onClick={() => { setMode("edit"); setError(""); setNote(""); }}>Edit Profile</button>
-          <button type="button" onClick={() => { setMode("password"); setError(""); setNote(""); }}>Change Password</button>
-          <button type="button" onClick={onProjects}>Saved Projects</button>
-          <button type="button" onClick={onPreferences}>Preferences</button>
-          <button type="button" onClick={onSignOut}>Log Out</button>
+        <div className="account-actions">
+          <button type="button" className="text-button" onClick={() => { setMode("edit"); setError(""); setNote(""); }}>Change name</button>
+          <button type="button" className="text-button" onClick={() => { setMode("password"); setError(""); setNote(""); }}>Change password</button>
+          <button type="button" className="text-button quiet" onClick={onSignOut}>Log out</button>
         </div>
       ) : null}
 
       <p className="error" role="alert">{error}</p>
       <p className="sheet-note" role="status">{note}</p>
-    </Sheet>
+    </section>
   );
 }

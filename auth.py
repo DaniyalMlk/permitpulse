@@ -28,6 +28,8 @@ INVALID_LOGIN = "Invalid email or password."
 RESET_INVALID = "That reset link is invalid or has expired."
 RESET_SENT = "If an account exists for that email, we sent a password reset link."
 VERIFY_SENT = "Check your email for a verification link."
+VERIFY_MOCK = "Email sending isn't connected yet, so confirm your email here."
+RESET_MOCK = "Resetting a password by email isn't connected yet."
 VERIFY_INVALID = "That verification link is invalid or has expired."
 UNVERIFIED = "Verify your email before signing in."
 RESEND_SENT = "If an unverified account exists for that email, we sent a verification link."
@@ -375,6 +377,8 @@ def signup():
     email = normalize_email(data.get("email"))
     if not valid_email(email):
         return jsonify({"error": "Enter a valid email address."}), 400
+    if not limiter.allow(f"signup-email:{email}", 5):
+        return jsonify({"error": "Too many attempts. Try again later."}), 429
     problem = password_problem(data.get("password"))
     if problem:
         return jsonify({"error": problem}), 400
@@ -397,7 +401,19 @@ def signup():
             if existing and existing[1] is not None:
                 return jsonify({"error": "An account with that email already exists."}), 409
             if existing:
+                # Not verified yet, so nobody has proven they own this email. The newest sign-up's name and
+                # password win; otherwise someone could sign up first with another person's email and keep a
+                # password on the account that person later verifies.
                 user_id = existing[0]
+                conn.execute(
+                    """
+                    update users
+                    set display_name = %s, password_hash = %s,
+                        session_version = session_version + 1, updated_at = now()
+                    where id = %s and email_verified_at is null
+                    """,
+                    (name, password_hash, user_id),
+                )
             else:
                 row = conn.execute(
                     """
@@ -416,6 +432,9 @@ def signup():
         return jsonify({"error": "An account with that email already exists."}), 409
     except (psycopg.Error, RuntimeError, OSError) as exc:
         return database_error(exc)
+    if delivery_mode() == "mock":
+        # The skeleton: no email provider yet, so the confirm link comes back to the page that signed up
+        return jsonify({"message": VERIFY_MOCK, "confirm_link": f"/verify-email#token={raw}"}), 201
     if not deliver_verification(email, raw, digest, created_id):
         return jsonify({"error": "Email verification is not available right now."}), 503
     return jsonify({"message": VERIFY_SENT}), 201
@@ -484,6 +503,9 @@ def forgot_password():
         return jsonify({"error": "Too many attempts. Try again later."}), 429
     if delivery_mode() is None:
         return jsonify({"error": "Password reset email is not available right now."}), 503
+    if delivery_mode() == "mock":
+        # Never show a reset link on screen: anyone could reset anyone's password
+        return jsonify({"error": RESET_MOCK}), 503
     try:
         raw = None
         digest = None
@@ -621,6 +643,8 @@ def resend_verification():
             ).fetchone()
             if row:
                 raw, digest = issue_verification(conn, row[0])
+        if raw and delivery_mode() == "mock":
+            return jsonify({"message": VERIFY_MOCK, "confirm_link": f"/verify-email#token={raw}"})
         if raw:
             deliver_verification(email, raw, digest)
     except (psycopg.Error, RuntimeError, OSError) as exc:

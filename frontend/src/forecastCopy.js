@@ -1,48 +1,58 @@
-import { dayCount, toDate } from "./dates.js";
+import { dayCount, longDate, toDate } from "./dates.js";
 
-export const DISCLAIMER = "Estimates are based on historical NYC DOB filings and predict calendar days from the filing date to the first permit date. A first permit does not mean every approval needed to start construction is done. Actual times may vary.";
+/* The words the forecast, the example on the landing page and the downloaded report all share.
+   The headline is the median model: half of similar past filings got their first permit sooner, half later.
+   The likely range is the 10th and 90th percentile models. Nothing here is a made-up percentage. */
+
+export const FINE_PRINT = "An estimate from past NYC filings, not a promise.";
+
+export const ABOUT_DAYS = "The middle estimate for jobs like yours: half of similar past filings got their first permit sooner, half later. Some jobs need more than one permit before work starts.";
+
+export const ABOUT_RANGE = "Most similar past filings got their first permit inside this range. A few took less time or more.";
 
 export function calendarGap(approvalIso, startIso) {
   return Math.round((toDate(approvalIso) - toDate(startIso)) / 864e5);
-}
-
-export function gapLine(gap) {
-  if (gap > 0) return `Estimated first permit is ${dayCount(gap)} after your planned start date.`;
-  if (gap < 0) return `Estimated first permit is ${dayCount(-gap)} before your planned start date.`;
-  return "Estimated first permit is on your planned start date.";
 }
 
 export function rangeIsValid(lowDays, medianDays, highDays) {
   return lowDays <= medianDays && medianDays <= highDays;
 }
 
-export function riskCopy(gap, rangeValid, highGap) {
+/* The app's rule: book the crew only if the permit should come by the day work starts */
+export function verdict(gap) {
+  return gap > 0 ? "wait" : "book";
+}
+
+export function verdictCopy(approvalIso, startIso) {
+  const gap = calendarGap(approvalIso, startIso);
+  const when = longDate(approvalIso);
   if (gap > 0) {
     return {
-      title: "Your planned start date may be too early.",
-      detail: "The median estimate is after that day. Consider allowing additional time before scheduling construction.",
-    };
-  }
-  if (!rangeValid) {
-    return gap < 0
-      ? { title: "The median estimate is before your planned start date.", detail: "Actual timing can still differ." }
-      : { title: "The median estimate is on your planned start date.", detail: "Actual timing can still differ." };
-  }
-  if (highGap > 0) {
-    return {
-      title: "The later end of the range is after your planned start date.",
-      detail: "The median estimate is on or before that day. Consider allowing additional time.",
+      tone: "wait",
+      title: "Don't book yet.",
+      detail: `The permit likely comes ${when}, ${dayCount(gap)} after your start day. Plan work for that day or later.`,
     };
   }
   return {
-    title: "The estimated range is on or before your planned start date.",
-    detail: "Actual timing can still differ.",
+    tone: "book",
+    title: "Book the crew.",
+    detail: gap === 0
+      ? `The permit likely comes ${when}, the day work starts.`
+      : `The permit likely comes ${when}, ${dayCount(-gap)} before work starts.`,
   };
 }
 
+/* How the start day sits against the 10th, 50th and 90th percentiles, in plain words */
+export function readyLine(startDays, lowDays, medianDays, highDays) {
+  if (!rangeIsValid(lowDays, medianDays, highDays)) return "";
+  if (startDays >= highDays) return "Most similar filings got their first permit by your start day.";
+  if (startDays > medianDays) return "Over half of similar filings got their first permit by your start day.";
+  if (startDays === medianDays) return "About half of similar filings got their first permit by your start day.";
+  if (startDays >= lowDays) return "Under half of similar filings got their first permit by your start day.";
+  return "Very few similar filings got their first permit that fast.";
+}
+
 export function rangeText(lowDays, medianDays, highDays) {
-  if (!rangeIsValid(lowDays, medianDays, highDays)) {
-    return "The percentile estimates do not form a range for this filing, so no interval is shown.";
-  }
-  return `Estimated range: ${lowDays.toLocaleString("en-US")}–${highDays.toLocaleString("en-US")} calendar days (10th to 90th percentile).`;
+  if (!rangeIsValid(lowDays, medianDays, highDays)) return "";
+  return `Likely between ${lowDays.toLocaleString("en-US")} and ${dayCount(highDays)}`;
 }
